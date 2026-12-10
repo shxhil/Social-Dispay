@@ -160,6 +160,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       email: payload.email.trim(),
       password: payload.password,
       options: {
+        emailRedirectTo: `${window.location.origin}/login`,
         data: {
           full_name: payload.fullName.trim(),
           pending_business_name: payload.businessName.trim(),
