@@ -1,36 +1,34 @@
 # Social Display
 
-Web-based commercial digital signage platform for running business promotions, videos, posters, and eligible Instagram Reels/posts continuously on TVs and monitors.
+Web-based commercial digital signage platform for running business promotions, Reels/videos with sound, posters, and eligible Instagram links continuously on browsers, laptops, iPads, and tablets.
 
-## Free Hosting Stack ($0/month, Zero Credit Card)
-- **Frontend:** React + TypeScript + Vite + Tailwind CSS → **Vercel** (`frontend/vercel.json`)
-- **Backend + SignalR:** ASP.NET Core 9 + EF Core 9 → **Render Free Docker Web Service** (`Dockerfile`, `render.yaml`)
-- **Database:** PostgreSQL on **Neon** or **Supabase** (local dev uses zero-config SQLite out of the box)
-- **Media Storage:** **Supabase Storage** in production (local disk + HMAC signed streaming in dev)
+## 100% Free Stack (Vercel + Supabase Only)
+- **Frontend & SPA Routing:** React 18 + TypeScript + Vite + Tailwind CSS → **Vercel** (`vercel.json`)
+- **Database, Auth, Storage & Realtime:** **Supabase** (PostgreSQL + RLS, Supabase Auth, Supabase Storage `social-display-media`, and Supabase Realtime Broadcasts)
+- **Zero Render, zero Neon, zero Docker required.**
 
-## Quick Start (Local Development)
+## Setup & Deploy in 3 Steps
 
-### 1. Run Backend API
+### 1. Run the Database Schema in Supabase
+1. Open your Supabase Project → **SQL Editor**.
+2. Paste and run [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql).
+   - Creates all tables, multi-tenant Row-Level Security policies, `social-display-media` storage bucket + policies, and secure pairing/playback RPC functions.
+
+### 2. Deploy to Vercel
+1. Import `shxhil/Social-Dispay` in [Vercel](https://vercel.com/new) (leave **Root Directory** at `./`).
+2. Add two Environment Variables from Supabase (**Project Settings → Data API / API Keys**):
+   - `VITE_SUPABASE_URL` = your Supabase Project URL
+   - `VITE_SUPABASE_ANON_KEY` = your Supabase Publishable (`sb_publishable_...`) or `anon` key
+3. Click **Deploy**.
+
+### 3. Local Development
 ```bash
-dotnet restore SocialDisplay.sln
-dotnet run --project src/SocialDisplay.Api
-```
-- API runs at `http://localhost:5080`
-- OpenAPI Swagger UI: `http://localhost:5080/swagger`
-- Health check: `http://localhost:5080/healthz`
-
-### 2. Run Frontend
-```bash
-cd frontend
 npm install
+# Copy .env.example to .env and fill VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY
 npm run dev
 ```
-- Dashboard: `http://localhost:5173/app/overview`
-- Display Player Route: `http://localhost:5173/display/{deviceCode}`
-
-### 3. Run Everything with Docker Compose
+Run tests & build:
 ```bash
-docker compose up --build
+npm test
+npm run build
 ```
-
-See [docs/03-free-hosting-deployment.md](docs/03-free-hosting-deployment.md) for step-by-step free cloud deployment instructions.
