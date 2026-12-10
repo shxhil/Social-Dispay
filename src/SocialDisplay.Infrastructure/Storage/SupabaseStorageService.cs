@@ -103,8 +103,11 @@ public sealed class SupabaseStorageService(
 
     private void AddAuthHeaders(HttpRequestMessage request)
     {
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.SupabaseServiceKey);
         request.Headers.Add("apikey", _options.SupabaseServiceKey);
+        if (!_options.SupabaseServiceKey.StartsWith("sb_secret_", StringComparison.OrdinalIgnoreCase))
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.SupabaseServiceKey);
+        }
     }
 
     private void EnsureConfigured()
