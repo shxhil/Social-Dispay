@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { MonitorPlay } from 'lucide-react'
 import { useAuth } from '../../app/AuthContext'
 import { Button, Card } from '../../components/ui/UiPrimitives'
@@ -15,12 +15,16 @@ function SetupWarning() {
 }
 
 export function LoginPage() {
-  const { login } = useAuth()
+  const { login, isAuthenticated, loading: authLoading } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+
+  if (!authLoading && isAuthenticated) {
+    return <Navigate to="/app/overview" replace />
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -97,7 +101,7 @@ export function LoginPage() {
 }
 
 export function RegisterPage() {
-  const { register } = useAuth()
+  const { register, isAuthenticated, loading: authLoading } = useAuth()
   const navigate = useNavigate()
   const [fullName, setFullName] = useState('')
   const [businessName, setBusinessName] = useState('')
@@ -107,6 +111,10 @@ export function RegisterPage() {
   const [error, setError] = useState<string | null>(null)
   const [confirmSent, setConfirmSent] = useState(false)
   const [loading, setLoading] = useState(false)
+
+  if (!authLoading && isAuthenticated) {
+    return <Navigate to="/app/overview" replace />
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()

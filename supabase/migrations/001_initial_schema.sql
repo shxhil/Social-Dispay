@@ -1,5 +1,9 @@
 -- Social Display: Complete Supabase Schema, Storage Bucket, RLS & RPC Functions
--- Run this entire script once inside Supabase Dashboard -> SQL Editor.
+-- Applied and verified on the live project, or paste once into Supabase Dashboard -> SQL Editor.
+
+create schema if not exists private;
+revoke all on schema private from public;
+grant usage on schema private to authenticated;
 
 -- 1. Core Tables
 create table if not exists public.businesses (
@@ -131,57 +135,87 @@ create table if not exists public.audit_logs (
   created_at timestamptz not null default now()
 );
 
--- Indexes
+-- Foreign-key & RLS query indexes
 create index if not exists idx_business_members_user on public.business_members(user_id);
+create index if not exists idx_social_accounts_business on public.social_accounts(business_id, created_at desc);
 create index if not exists idx_media_items_business on public.media_items(business_id, created_at desc);
+create index if not exists idx_media_items_created_by on public.media_items(created_by_user_id);
 create index if not exists idx_playlists_business on public.playlists(business_id, updated_at desc);
 create index if not exists idx_playlist_items_order on public.playlist_items(playlist_id, sort_order);
+create index if not exists idx_playlist_items_media on public.playlist_items(media_item_id);
 create index if not exists idx_display_devices_business on public.display_devices(business_id);
+create index if not exists idx_display_devices_playlist on public.display_devices(active_playlist_id);
+create index if not exists idx_playback_sessions_business on public.playback_sessions(business_id, started_at desc);
+create index if not exists idx_playback_sessions_device on public.playback_sessions(display_device_id, started_at desc);
+create index if not exists idx_playback_sessions_playlist on public.playback_sessions(playlist_id);
 create index if not exists idx_audit_logs_business on public.audit_logs(business_id, created_at desc);
+create index if not exists idx_audit_logs_actor on public.audit_logs(actor_user_id);
 
--- 2. Helper Functions for RLS & Hashing
-create or replace function public.sha256_hex(input text)
+-- 2. Explicit Data API Privileges (Least-Privilege Grants)
+grant usage on schema public to anon, authenticated, service_role;
+
+grant select, update on public.businesses to authenticated;
+grant select on public.business_members to authenticated;
+grant select, insert, update, delete on public.social_accounts to authenticated;
+grant select, insert, update, delete on public.media_items to authenticated;
+grant select, insert, update, delete on public.playlists to authenticated;
+grant select, insert, update, delete on public.playlist_items to authenticated;
+grant select, insert, update, delete on public.display_devices to authenticated;
+grant select on public.playback_sessions to authenticated;
+grant select, insert on public.audit_logs to authenticated;
+
+grant select, insert, update, delete on all tables in schema public to service_role;
+
+-- 3. Helper Functions for Hashing & Private RLS Evaluation
+create or replace function private.sha256_hex(input text)
 returns text
 language sql
 immutable
+set search_path = pg_catalog
 as $$
   select encode(sha256(convert_to(coalesce(input, ''), 'UTF8')), 'hex');
 $$;
 
-create or replace function public.is_business_member(target_business_id uuid)
+create or replace function private.is_business_member(target_business_id uuid)
 returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = pg_catalog, public
 as $$
   select exists (
     select 1
     from public.business_members
     where business_id = target_business_id
-      and user_id = auth.uid()
+      and user_id = (select auth.uid())
       and is_active = true
   );
 $$;
 
-create or replace function public.has_business_role(target_business_id uuid, allowed_roles text[])
+create or replace function private.has_business_role(target_business_id uuid, allowed_roles text[])
 returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = pg_catalog, public
 as $$
   select exists (
     select 1
     from public.business_members
     where business_id = target_business_id
-      and user_id = auth.uid()
+      and user_id = (select auth.uid())
       and is_active = true
       and role = any(allowed_roles)
   );
 $$;
 
--- 3. Enable RLS & Policies
+revoke all on function private.sha256_hex(text) from public, anon, authenticated;
+revoke all on function private.is_business_member(uuid) from public, anon;
+revoke all on function private.has_business_role(uuid, text[]) from public, anon;
+grant execute on function private.is_business_member(uuid) to authenticated;
+grant execute on function private.has_business_role(uuid, text[]) to authenticated;
+
+-- 4. Enable RLS & Per-Action Policies (initPlan cached + TO authenticated)
 alter table public.businesses enable row level security;
 alter table public.business_members enable row level security;
 alter table public.social_accounts enable row level security;
@@ -193,80 +227,131 @@ alter table public.playback_sessions enable row level security;
 alter table public.audit_logs enable row level security;
 
 drop policy if exists "businesses_select" on public.businesses;
-create policy "businesses_select" on public.businesses for select
-  using (public.is_business_member(id));
+create policy "businesses_select" on public.businesses for select to authenticated
+  using ((select private.is_business_member(id)));
 
 drop policy if exists "businesses_update" on public.businesses;
-create policy "businesses_update" on public.businesses for update
-  using (public.has_business_role(id, array['Owner', 'Admin']));
+create policy "businesses_update" on public.businesses for update to authenticated
+  using ((select private.has_business_role(id, array['Owner', 'Admin'])))
+  with check ((select private.has_business_role(id, array['Owner', 'Admin'])));
 
 drop policy if exists "members_select" on public.business_members;
-create policy "members_select" on public.business_members for select
-  using (user_id = auth.uid() or public.is_business_member(business_id));
+create policy "members_select" on public.business_members for select to authenticated
+  using (user_id = (select auth.uid()) or (select private.is_business_member(business_id)));
 
-drop policy if exists "social_all" on public.social_accounts;
-create policy "social_all" on public.social_accounts for all
-  using (public.is_business_member(business_id))
-  with check (public.has_business_role(business_id, array['Owner', 'Admin', 'Editor']));
+drop policy if exists "social_select" on public.social_accounts;
+create policy "social_select" on public.social_accounts for select to authenticated
+  using ((select private.is_business_member(business_id)));
+
+drop policy if exists "social_insert" on public.social_accounts;
+create policy "social_insert" on public.social_accounts for insert to authenticated
+  with check ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])));
+
+drop policy if exists "social_update" on public.social_accounts;
+create policy "social_update" on public.social_accounts for update to authenticated
+  using ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])))
+  with check ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])));
+
+drop policy if exists "social_delete" on public.social_accounts;
+create policy "social_delete" on public.social_accounts for delete to authenticated
+  using ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])));
 
 drop policy if exists "media_select" on public.media_items;
-create policy "media_select" on public.media_items for select
-  using (public.is_business_member(business_id));
+create policy "media_select" on public.media_items for select to authenticated
+  using ((select private.is_business_member(business_id)));
 
-drop policy if exists "media_write" on public.media_items;
-create policy "media_write" on public.media_items for all
-  using (public.has_business_role(business_id, array['Owner', 'Admin', 'Editor']))
-  with check (public.has_business_role(business_id, array['Owner', 'Admin', 'Editor']));
+drop policy if exists "media_insert" on public.media_items;
+create policy "media_insert" on public.media_items for insert to authenticated
+  with check ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])));
+
+drop policy if exists "media_update" on public.media_items;
+create policy "media_update" on public.media_items for update to authenticated
+  using ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])))
+  with check ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])));
+
+drop policy if exists "media_delete" on public.media_items;
+create policy "media_delete" on public.media_items for delete to authenticated
+  using ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])));
 
 drop policy if exists "playlists_select" on public.playlists;
-create policy "playlists_select" on public.playlists for select
-  using (public.is_business_member(business_id));
+create policy "playlists_select" on public.playlists for select to authenticated
+  using ((select private.is_business_member(business_id)));
 
-drop policy if exists "playlists_write" on public.playlists;
-create policy "playlists_write" on public.playlists for all
-  using (public.has_business_role(business_id, array['Owner', 'Admin', 'Editor']))
-  with check (public.has_business_role(business_id, array['Owner', 'Admin', 'Editor']));
+drop policy if exists "playlists_insert" on public.playlists;
+create policy "playlists_insert" on public.playlists for insert to authenticated
+  with check ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])));
+
+drop policy if exists "playlists_update" on public.playlists;
+create policy "playlists_update" on public.playlists for update to authenticated
+  using ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])))
+  with check ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])));
+
+drop policy if exists "playlists_delete" on public.playlists;
+create policy "playlists_delete" on public.playlists for delete to authenticated
+  using ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])));
 
 drop policy if exists "playlist_items_select" on public.playlist_items;
-create policy "playlist_items_select" on public.playlist_items for select
+create policy "playlist_items_select" on public.playlist_items for select to authenticated
   using (exists (
     select 1 from public.playlists p
-    where p.id = playlist_id and public.is_business_member(p.business_id)
+    where p.id = playlist_id and (select private.is_business_member(p.business_id))
   ));
 
-drop policy if exists "playlist_items_write" on public.playlist_items;
-create policy "playlist_items_write" on public.playlist_items for all
+drop policy if exists "playlist_items_insert" on public.playlist_items;
+create policy "playlist_items_insert" on public.playlist_items for insert to authenticated
+  with check (exists (
+    select 1 from public.playlists p
+    where p.id = playlist_id and (select private.has_business_role(p.business_id, array['Owner', 'Admin', 'Editor']))
+  ));
+
+drop policy if exists "playlist_items_update" on public.playlist_items;
+create policy "playlist_items_update" on public.playlist_items for update to authenticated
   using (exists (
     select 1 from public.playlists p
-    where p.id = playlist_id and public.has_business_role(p.business_id, array['Owner', 'Admin', 'Editor'])
+    where p.id = playlist_id and (select private.has_business_role(p.business_id, array['Owner', 'Admin', 'Editor']))
   ))
   with check (exists (
     select 1 from public.playlists p
-    where p.id = playlist_id and public.has_business_role(p.business_id, array['Owner', 'Admin', 'Editor'])
+    where p.id = playlist_id and (select private.has_business_role(p.business_id, array['Owner', 'Admin', 'Editor']))
+  ));
+
+drop policy if exists "playlist_items_delete" on public.playlist_items;
+create policy "playlist_items_delete" on public.playlist_items for delete to authenticated
+  using (exists (
+    select 1 from public.playlists p
+    where p.id = playlist_id and (select private.has_business_role(p.business_id, array['Owner', 'Admin', 'Editor']))
   ));
 
 drop policy if exists "displays_select" on public.display_devices;
-create policy "displays_select" on public.display_devices for select
-  using (public.is_business_member(business_id));
+create policy "displays_select" on public.display_devices for select to authenticated
+  using ((select private.is_business_member(business_id)));
 
-drop policy if exists "displays_write" on public.display_devices;
-create policy "displays_write" on public.display_devices for all
-  using (public.has_business_role(business_id, array['Owner', 'Admin', 'Editor']))
-  with check (public.has_business_role(business_id, array['Owner', 'Admin', 'Editor']));
+drop policy if exists "displays_insert" on public.display_devices;
+create policy "displays_insert" on public.display_devices for insert to authenticated
+  with check ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])));
+
+drop policy if exists "displays_update" on public.display_devices;
+create policy "displays_update" on public.display_devices for update to authenticated
+  using ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])))
+  with check ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])));
+
+drop policy if exists "displays_delete" on public.display_devices;
+create policy "displays_delete" on public.display_devices for delete to authenticated
+  using ((select private.has_business_role(business_id, array['Owner', 'Admin', 'Editor'])));
 
 drop policy if exists "sessions_select" on public.playback_sessions;
-create policy "sessions_select" on public.playback_sessions for select
-  using (public.is_business_member(business_id));
+create policy "sessions_select" on public.playback_sessions for select to authenticated
+  using ((select private.is_business_member(business_id)));
 
 drop policy if exists "audit_select" on public.audit_logs;
-create policy "audit_select" on public.audit_logs for select
-  using (public.is_business_member(business_id));
+create policy "audit_select" on public.audit_logs for select to authenticated
+  using ((select private.is_business_member(business_id)));
 
 drop policy if exists "audit_insert" on public.audit_logs;
-create policy "audit_insert" on public.audit_logs for insert
-  with check (public.is_business_member(business_id));
+create policy "audit_insert" on public.audit_logs for insert to authenticated
+  with check ((select private.is_business_member(business_id)));
 
--- 4. Storage Bucket & Policies
+-- 5. Storage Bucket & Policies (SELECT, INSERT, UPDATE for upsert, DELETE)
 insert into storage.buckets (id, name, public)
 values ('social-display-media', 'social-display-media', true)
 on conflict (id) do update set public = true;
@@ -276,24 +361,61 @@ create policy "sd_storage_public_read" on storage.objects for select
   using (bucket_id = 'social-display-media');
 
 drop policy if exists "sd_storage_member_insert" on storage.objects;
-create policy "sd_storage_member_insert" on storage.objects for insert
-  to authenticated
+create policy "sd_storage_member_insert" on storage.objects for insert to authenticated
   with check (
     bucket_id = 'social-display-media'
-    and (storage.foldername(name))[1] ~ '^[0-9a-fA-F-]{36}$'
-    and public.has_business_role(((storage.foldername(name))[1])::uuid, array['Owner', 'Admin', 'Editor'])
+    and case
+      when (storage.foldername(name))[1] ~ '^[0-9a-fA-F-]{36}$'
+        then (select private.has_business_role(((storage.foldername(name))[1])::uuid, array['Owner', 'Admin', 'Editor']))
+      else false
+    end
+  );
+
+drop policy if exists "sd_storage_member_update" on storage.objects;
+create policy "sd_storage_member_update" on storage.objects for update to authenticated
+  using (
+    bucket_id = 'social-display-media'
+    and case
+      when (storage.foldername(name))[1] ~ '^[0-9a-fA-F-]{36}$'
+        then (select private.has_business_role(((storage.foldername(name))[1])::uuid, array['Owner', 'Admin', 'Editor']))
+      else false
+    end
+  )
+  with check (
+    bucket_id = 'social-display-media'
+    and case
+      when (storage.foldername(name))[1] ~ '^[0-9a-fA-F-]{36}$'
+        then (select private.has_business_role(((storage.foldername(name))[1])::uuid, array['Owner', 'Admin', 'Editor']))
+      else false
+    end
   );
 
 drop policy if exists "sd_storage_member_delete" on storage.objects;
-create policy "sd_storage_member_delete" on storage.objects for delete
-  to authenticated
+create policy "sd_storage_member_delete" on storage.objects for delete to authenticated
   using (
     bucket_id = 'social-display-media'
-    and (storage.foldername(name))[1] ~ '^[0-9a-fA-F-]{36}$'
-    and public.has_business_role(((storage.foldername(name))[1])::uuid, array['Owner', 'Admin', 'Editor'])
+    and case
+      when (storage.foldername(name))[1] ~ '^[0-9a-fA-F-]{36}$'
+        then (select private.has_business_role(((storage.foldername(name))[1])::uuid, array['Owner', 'Admin', 'Editor']))
+      else false
+    end
   );
 
--- 5. RPC Functions (Workspace Bootstrap & Secure Screen Pairing / Playback)
+-- 6. Enable Realtime Postgres Changes for Display Status
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'display_devices'
+  ) then
+    alter publication supabase_realtime add table public.display_devices;
+  end if;
+end
+$$;
+
+-- 7. RPC Functions (Workspace Bootstrap & Secure Screen Pairing / Playback)
 create or replace function public.register_workspace(
   p_business_name text,
   p_industry text default null,
@@ -302,7 +424,7 @@ create or replace function public.register_workspace(
 returns uuid
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -341,7 +463,7 @@ create or replace function public.generate_display_pairing_code(p_display_id uui
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, private
 as $$
 declare
   v_device public.display_devices%rowtype;
@@ -350,12 +472,16 @@ declare
   v_i int;
   v_expires timestamptz := now() + interval '15 minutes';
 begin
+  if auth.uid() is null then
+    raise exception 'Authentication required';
+  end if;
+
   select * into v_device from public.display_devices where id = p_display_id;
   if not found then
     raise exception 'Display device not found';
   end if;
 
-  if not public.has_business_role(v_device.business_id, array['Owner', 'Admin', 'Editor']) then
+  if not private.has_business_role(v_device.business_id, array['Owner', 'Admin', 'Editor']) then
     raise exception 'Permission denied';
   end if;
 
@@ -364,7 +490,7 @@ begin
   end loop;
 
   update public.display_devices
-  set pairing_code_hash = public.sha256_hex(v_code),
+  set pairing_code_hash = private.sha256_hex(v_code),
       pairing_expires_at = v_expires,
       device_secret_hash = null,
       status = 'PendingPairing',
@@ -386,7 +512,7 @@ create or replace function public.pair_display_device(p_device_code text, p_pair
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, private
 as $$
 declare
   v_device public.display_devices%rowtype;
@@ -395,7 +521,7 @@ begin
   select * into v_device
   from public.display_devices
   where device_code = upper(trim(p_device_code))
-    and pairing_code_hash = public.sha256_hex(upper(trim(p_pairing_code)))
+    and pairing_code_hash = private.sha256_hex(upper(trim(p_pairing_code)))
     and pairing_expires_at > now();
 
   if not found then
@@ -405,7 +531,7 @@ begin
   v_secret := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
 
   update public.display_devices
-  set device_secret_hash = public.sha256_hex(v_secret),
+  set device_secret_hash = private.sha256_hex(v_secret),
       pairing_code_hash = null,
       pairing_expires_at = null,
       status = 'Online',
@@ -433,7 +559,7 @@ create or replace function public.get_display_manifest(p_device_code text, p_dev
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, private
 as $$
 declare
   v_device public.display_devices%rowtype;
@@ -450,9 +576,9 @@ begin
     raise exception 'Display not found';
   end if;
 
-  if coalesce(p_device_secret, '') <> '' and v_device.device_secret_hash = public.sha256_hex(p_device_secret) then
+  if coalesce(p_device_secret, '') <> '' and v_device.device_secret_hash = private.sha256_hex(p_device_secret) then
     v_authorized := true;
-  elsif auth.uid() is not null and public.is_business_member(v_device.business_id) then
+  elsif auth.uid() is not null and private.is_business_member(v_device.business_id) then
     v_authorized := true;
   end if;
 
@@ -524,7 +650,7 @@ create or replace function public.record_display_telemetry(
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, private
 as $$
 declare
   v_device public.display_devices%rowtype;
@@ -533,7 +659,7 @@ begin
   select * into v_device
   from public.display_devices
   where device_code = upper(trim(p_device_code))
-    and device_secret_hash = public.sha256_hex(p_device_secret);
+    and device_secret_hash = private.sha256_hex(p_device_secret);
 
   if not found then
     raise exception 'Display unauthorized';
@@ -564,6 +690,12 @@ begin
   end if;
 end;
 $$;
+
+revoke all on function public.register_workspace(text, text, text) from public, anon;
+revoke all on function public.generate_display_pairing_code(uuid) from public, anon;
+revoke all on function public.pair_display_device(text, text) from public;
+revoke all on function public.get_display_manifest(text, text) from public;
+revoke all on function public.record_display_telemetry(text, text, uuid, int, int) from public;
 
 grant execute on function public.register_workspace(text, text, text) to authenticated;
 grant execute on function public.generate_display_pairing_code(uuid) to authenticated;
