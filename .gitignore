@@ -1,0 +1,17 @@
+bin/
+obj/
+.vs/
+TestResults/
+*.user
+*.log
+.DS_Store
+*.db
+*.db-shm
+*.db-wal
+storage/
+design_*.db
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+.env
+appsettings.Local.json
