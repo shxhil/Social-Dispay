@@ -62,6 +62,7 @@ export function DisplayPlayerPage() {
 
   const containerRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
+  const lastPlayedKeyRef = useRef<string>('')
   const playedDeltaRef = useRef(0)
   const errorDeltaRef = useRef(0)
   const consecutiveErrorsRef = useRef(0)
@@ -263,16 +264,21 @@ export function DisplayPlayerPage() {
 
     const isVideoItem = activated && currentItem?.mediaType === 'Video' && Boolean(currentItem.mediaUrl)
     if (!isVideoItem) {
+      lastPlayedKeyRef.current = ''
       video.pause()
       return
     }
 
     const targetUrl = currentItem!.mediaUrl!
+    const playKey = `${currentItem!.playlistItemId}-${transitionKey}`
+    const isNewSlot = lastPlayedKeyRef.current !== playKey
+    lastPlayedKeyRef.current = playKey
+
     if (video.getAttribute('data-active-src') !== targetUrl) {
       video.setAttribute('data-active-src', targetUrl)
       video.src = targetUrl
       video.load()
-    } else if (items.length === 1) {
+    } else if (isNewSlot) {
       video.currentTime = 0
     }
 
@@ -282,12 +288,13 @@ export function DisplayPlayerPage() {
     if (!paused) {
       void video.play().catch(() => {
         video.muted = true
+        setMuted(true)
         void video.play().catch(() => {})
       })
     } else {
       video.pause()
     }
-  }, [activated, paused, muted, volume, currentItem, items.length, transitionKey])
+  }, [activated, paused, muted, volume, currentItem, transitionKey])
 
   const handleActivateDisplay = async () => {
     const shouldMute = manifest?.audioMode === 'Muted'
@@ -524,9 +531,35 @@ export function DisplayPlayerPage() {
       onMouseMove={revealHud}
       onTouchStart={revealHud}
       onClick={revealHud}
-      className="relative h-[100dvh] w-screen overflow-hidden bg-black select-none"
+      className="relative h-[100dvh] w-screen overflow-hidden bg-slate-950 select-none"
     >
+      {/* Ambient studio glow behind vertical Reels & posters */}
+      <div
+        className="pointer-events-none absolute inset-0 opacity-30 blur-3xl transition-colors duration-700"
+        style={{
+          background: `radial-gradient(circle at 50% 45%, ${manifest?.primaryColor ?? '#6366F1'}, #020617 70%)`
+        }}
+      />
+
       {persistentVideoElement}
+
+      {activated && muted && manifest?.audioMode !== 'Muted' && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation()
+            setMuted(false)
+            if (videoRef.current) {
+              videoRef.current.muted = false
+              videoRef.current.volume = Math.max(0, Math.min(1, volume / 100))
+              void videoRef.current.play().catch(() => {})
+            }
+          }}
+          className="absolute left-6 top-5 z-30 flex items-center gap-2 rounded-full border border-indigo-400/40 bg-indigo-600/90 px-4 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-md transition hover:bg-indigo-500"
+        >
+          <Volume2 className="h-4 w-4" />
+          Tap to Enable Sound
+        </button>
+      )}
 
       {currentItem ? (
         <div
@@ -576,7 +609,14 @@ export function DisplayPlayerPage() {
               <img src={manifest.businessLogoUrl} alt="" className="h-7 w-7 rounded-md object-contain" />
             )}
             <div className="text-left">
-              <p className="text-xs font-semibold tracking-wide text-white/95">{manifest?.businessName}</p>
+              <p className="text-xs font-semibold tracking-wide text-white/95">
+                {manifest?.businessName}
+                {items.length > 1 && (
+                  <span className="ml-2 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-indigo-200">
+                    {(activeIndex % items.length) + 1} / {items.length}
+                  </span>
+                )}
+              </p>
               <p className="text-[11px] text-white/65">{currentItem.title}</p>
             </div>
           </div>

@@ -264,7 +264,7 @@ export function MediaLibraryPage() {
           className="space-y-4"
         >
           <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/10 p-3 text-xs text-indigo-200">
-            Enter an individual public Post (<code>/p/...</code>) or Reel (<code>/reel/...</code>) URL. For full-screen native playback with guaranteed audio, upload your exported MP4 directly.
+            Meta restricts cross-origin <code>/embed/</code> frames and disables unattended autoplay with sound. For hands-free, continuous ad loops without touching or scrolling, export and upload <strong>.mp4</strong> Reels directly via <strong>Upload Media</strong>.
           </div>
           <div>
             <label className="text-xs font-medium text-slate-300">Instagram Post / Reel URL</label>

@@ -608,7 +608,7 @@ begin
         'thumbnailUrl', mi.thumbnail_url,
         'durationSeconds', coalesce(pi.duration_override_seconds, mi.duration_seconds),
         'hasAudio', mi.has_audio
-      ) order by pi.sort_order asc
+      ) order by pi.sort_order asc, pi.created_at asc
     ), '[]'::jsonb)
     into v_items
     from public.playlist_items pi
