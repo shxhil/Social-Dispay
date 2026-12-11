@@ -495,14 +495,14 @@ export function DisplayPlayerPage() {
   if (!deviceToken) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950 p-6">
-        <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900/90 p-8 shadow-2xl">
+        <div className="w-full max-w-md rounded-3xl border border-gold-400/25 bg-slate-900/90 p-8 shadow-2xl shadow-black/60 backdrop-blur-xl">
           <div className="mb-6 flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-600 text-white">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gold-metallic text-[#150724] shadow-md shadow-gold-950/60">
               <Monitor className="h-6 w-6" />
             </div>
             <div>
               <h1 className="text-lg font-bold text-white">Pair Display Screen</h1>
-              <p className="text-xs text-slate-400">Device Code: <span className="font-mono text-indigo-400">{normalizedCode}</span></p>
+              <p className="text-xs text-slate-400">Device Code: <span className="font-mono text-gold-300">{normalizedCode}</span></p>
             </div>
           </div>
 
@@ -516,7 +516,7 @@ export function DisplayPlayerPage() {
                 onChange={(e) => setPairingCode(e.target.value.toUpperCase())}
                 placeholder="e.g. A7K2M9QP"
                 required
-                className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 font-mono text-lg tracking-widest text-white placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none"
+                className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 font-mono text-lg tracking-widest text-white placeholder:text-slate-600 focus:border-gold-400 focus:outline-none"
               />
             </div>
 
@@ -529,15 +529,15 @@ export function DisplayPlayerPage() {
             <button
               type="submit"
               disabled={pairingBusy}
-              className="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50"
+              className="w-full rounded-xl bg-gold-metallic py-3 text-sm font-semibold text-[#150724] transition disabled:opacity-50"
             >
               {pairingBusy ? 'Connecting Display...' : 'Connect Screen'}
             </button>
           </form>
 
-          <p className="mt-5 rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs leading-relaxed text-slate-400">
+          <p className="mt-5 rounded-xl border border-gold-400/15 bg-slate-950/70 p-3 text-xs leading-relaxed text-slate-400">
             Need a pairing code? Open{' '}
-            <a href="/app/displays" className="font-medium text-indigo-400 hover:text-indigo-300">
+            <a href="/app/displays" className="font-medium text-gold-300 hover:text-gold-200">
               Dashboard → Displays
             </a>{' '}
             and click <strong>Launch Screen</strong> or <strong>Pairing Code</strong>.
@@ -555,12 +555,12 @@ export function DisplayPlayerPage() {
       >
         {persistentVideoElement}
         <div
-          className="pointer-events-none absolute inset-0 opacity-25 blur-3xl"
+          className="pointer-events-none absolute inset-0 opacity-35 blur-3xl"
           style={{
-            background: `radial-gradient(circle at 50% 40%, ${manifest?.primaryColor ?? '#6366F1'}, transparent 65%)`
+            background: `radial-gradient(circle at 50% 42%, ${!manifest?.primaryColor || manifest.primaryColor.toUpperCase() === '#6366F1' ? '#823fd1' : manifest.primaryColor}, transparent 62%), radial-gradient(circle at 82% 18%, rgba(223, 177, 82, 0.22), transparent 52%)`
           }}
         />
-        <div className="relative z-10 max-w-lg rounded-3xl border border-slate-800/90 bg-slate-900/85 p-8 shadow-2xl backdrop-blur-xl sm:p-10">
+        <div className="relative z-10 max-w-lg rounded-3xl border border-gold-400/25 bg-slate-900/85 p-8 shadow-2xl shadow-black/70 backdrop-blur-xl sm:p-10">
           {manifest?.businessLogoUrl && (
             <img
               src={manifest.businessLogoUrl}
@@ -568,7 +568,7 @@ export function DisplayPlayerPage() {
               className="mx-auto mb-5 h-14 w-auto rounded-lg object-contain"
             />
           )}
-          <span className="inline-flex items-center gap-2 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-300">
+          <span className="inline-flex items-center gap-2 rounded-full border border-gold-400/35 bg-gold-400/10 px-3 py-1 text-xs font-medium text-gold-300">
             {manifest?.orientation ?? 'Landscape'} Screen Ready
           </span>
           <h1 className="mt-4 text-3xl font-bold tracking-tight text-white">
@@ -579,12 +579,12 @@ export function DisplayPlayerPage() {
               ? `${manifest.businessName} • ${manifest.items.length} item(s) queued`
               : 'Loading playlist manifest...'}
           </p>
-          <p className="mt-4 rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs text-slate-400">
+          <p className="mt-4 rounded-xl border border-gold-400/15 bg-slate-950/75 p-3 text-xs text-slate-400">
             Tap once to unlock continuous video sound ({manifest?.audioMode === 'Muted' ? 'Configured: Muted' : `Audio at ${manifest?.volumePercent ?? 80}%`}). On iPad/mobile, use <strong>Add to Home Screen</strong> for edge-to-edge fullscreen.
           </p>
           <button
             onClick={() => void handleActivateDisplay()}
-            className="mt-7 inline-flex w-full items-center justify-center gap-3 rounded-2xl bg-indigo-600 px-8 py-4 text-base font-semibold text-white shadow-lg shadow-indigo-950/60 transition hover:bg-indigo-500"
+            className="mt-7 inline-flex w-full items-center justify-center gap-3 rounded-2xl bg-gold-metallic px-8 py-4 text-base font-bold text-[#150724] shadow-xl shadow-gold-950/60 transition"
           >
             <Play className="h-5 w-5 fill-current" />
             Start Display
@@ -611,9 +611,9 @@ export function DisplayPlayerPage() {
     >
       {/* Ambient studio glow behind vertical Reels & posters */}
       <div
-        className="pointer-events-none absolute inset-0 opacity-30 blur-3xl transition-colors duration-700"
+        className="pointer-events-none absolute inset-0 opacity-35 blur-3xl transition-colors duration-700"
         style={{
-          background: `radial-gradient(circle at 50% 45%, ${manifest?.primaryColor ?? '#6366F1'}, #020617 70%)`
+          background: `radial-gradient(circle at 50% 45%, ${!manifest?.primaryColor || manifest.primaryColor.toUpperCase() === '#6366F1' ? '#823fd1' : manifest.primaryColor}, #0a0414 70%)`
         }}
       />
 
@@ -630,7 +630,7 @@ export function DisplayPlayerPage() {
               void videoRef.current.play().catch(() => {})
             }
           }}
-          className="absolute left-6 top-5 z-30 flex items-center gap-2 rounded-full border border-indigo-400/40 bg-indigo-600/90 px-4 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-md transition hover:bg-indigo-500"
+          className="absolute left-6 top-5 z-30 flex items-center gap-2 rounded-full border border-gold-300/60 bg-gold-metallic px-4 py-2 text-xs font-bold text-[#150724] shadow-lg backdrop-blur-md transition"
         >
           <Volume2 className="h-4 w-4" />
           Tap to Enable Sound
@@ -664,12 +664,12 @@ export function DisplayPlayerPage() {
           )}
 
           {currentItem.mediaType === 'Embed' && (
-            <div className="relative z-10 flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-8">
+            <div className="relative z-10 flex h-full w-full items-center justify-center bg-gradient-to-br from-[#0a0414] via-amethyst-950 to-amethyst-900 p-8">
               {getInstagramEmbedUrl(currentItem.permalink ?? currentItem.mediaUrl) ? (
                 <iframe
                   src={getInstagramEmbedUrl(currentItem.permalink ?? currentItem.mediaUrl)!}
                   title={currentItem.title}
-                  className="h-[88vh] w-full max-w-[440px] rounded-2xl border border-slate-700/80 bg-white shadow-2xl"
+                  className="h-[88vh] w-full max-w-[440px] rounded-2xl border border-gold-400/25 bg-white shadow-2xl"
                   allow="autoplay; encrypted-media"
                 />
               ) : (
@@ -680,7 +680,7 @@ export function DisplayPlayerPage() {
             </div>
           )}
 
-          <div className="pointer-events-none absolute bottom-5 left-6 z-20 flex items-center gap-3 rounded-2xl border border-white/10 bg-black/45 px-4 py-2 backdrop-blur-md">
+          <div className="pointer-events-none absolute bottom-5 left-6 z-20 flex items-center gap-3 rounded-2xl border border-gold-400/25 bg-[#120722]/80 px-4 py-2 shadow-lg shadow-black/40 backdrop-blur-md">
             {manifest?.businessLogoUrl && (
               <img src={manifest.businessLogoUrl} alt="" className="h-7 w-7 rounded-md object-contain" />
             )}
@@ -688,7 +688,7 @@ export function DisplayPlayerPage() {
               <p className="text-xs font-semibold tracking-wide text-white/95">
                 {manifest?.businessName}
                 {items.length > 1 && (
-                  <span className="ml-2 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-indigo-200">
+                  <span className="ml-2 rounded-full border border-gold-400/25 bg-gold-400/15 px-2 py-0.5 text-[10px] font-medium text-gold-200">
                     {(activeIndex % items.length) + 1} / {items.length}
                   </span>
                 )}

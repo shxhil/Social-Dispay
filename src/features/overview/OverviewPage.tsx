@@ -77,7 +77,7 @@ export function OverviewPage() {
         <Card className="p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wider text-slate-400">Connected Displays</span>
-            <Tv className="h-4 w-4 text-indigo-400" />
+            <Tv className="h-4 w-4 text-gold-400" />
           </div>
           <p className="mt-3 text-3xl font-bold text-white">
             {data.onlineDisplays} <span className="text-base font-normal text-slate-500">/ {data.totalDisplays}</span>
@@ -91,7 +91,7 @@ export function OverviewPage() {
         <Card className="p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wider text-slate-400">Media Items</span>
-            <Film className="h-4 w-4 text-violet-400" />
+            <Film className="h-4 w-4 text-amethyst-300" />
           </div>
           <p className="mt-3 text-3xl font-bold text-white">{data.totalMediaItems}</p>
           <p className="mt-3 text-xs text-slate-400">
@@ -117,7 +117,7 @@ export function OverviewPage() {
           </div>
           <p className="mt-3 text-2xl font-bold text-white">{formatBytes(data.storageUsedBytes)}</p>
           <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-            <div className="h-full rounded-full bg-indigo-500" style={{ width: `${storagePercent}%` }} />
+            <div className="h-full rounded-full bg-gold-metallic" style={{ width: `${storagePercent}%` }} />
           </div>
           <p className="mt-1.5 text-[11px] text-slate-500">
             {storagePercent}% of {data.storageQuotaMb} MB free plan quota
@@ -132,17 +132,17 @@ export function OverviewPage() {
           <div className="mt-5 space-y-3">
             <Link
               to="/app/media"
-              className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 text-sm hover:border-indigo-500/40"
+              className="flex items-center justify-between rounded-xl border border-gold-400/15 bg-slate-950/65 p-3.5 text-sm transition hover:border-gold-400/45 hover:bg-slate-900/80"
             >
               <span className="flex items-center gap-3 font-medium text-slate-200">
-                <Upload className="h-4 w-4 text-indigo-400" />
+                <Upload className="h-4 w-4 text-gold-400" />
                 Upload Video or Poster
               </span>
               <span className="text-xs text-slate-500">MP4 / PNG</span>
             </Link>
             <Link
               to="/app/playlists"
-              className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 text-sm hover:border-indigo-500/40"
+              className="flex items-center justify-between rounded-xl border border-gold-400/15 bg-slate-950/65 p-3.5 text-sm transition hover:border-gold-400/45 hover:bg-slate-900/80"
             >
               <span className="flex items-center gap-3 font-medium text-slate-200">
                 <ListVideo className="h-4 w-4 text-sky-400" />
@@ -152,7 +152,7 @@ export function OverviewPage() {
             </Link>
             <Link
               to="/app/social"
-              className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 text-sm hover:border-indigo-500/40"
+              className="flex items-center justify-between rounded-xl border border-gold-400/15 bg-slate-950/65 p-3.5 text-sm transition hover:border-gold-400/45 hover:bg-slate-900/80"
             >
               <span className="flex items-center gap-3 font-medium text-slate-200">
                 <Instagram className="h-4 w-4 text-pink-400" />

@@ -121,13 +121,13 @@ export function MediaLibraryPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search content by title..."
-            className="w-full rounded-xl border border-slate-800 bg-slate-900 py-2 pl-10 pr-4 text-sm text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-800 bg-slate-900 py-2 pl-10 pr-4 text-sm text-white placeholder:text-slate-500 focus:border-gold-400 focus:outline-none"
           />
         </div>
         <select
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value)}
-          className="rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2 text-sm text-slate-200 focus:border-indigo-500 focus:outline-none"
+          className="rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2 text-sm text-slate-200 focus:border-gold-400 focus:outline-none"
         >
           <option value="">All Types</option>
           <option value="Image">Images</option>
@@ -159,7 +159,7 @@ export function MediaLibraryPage() {
                   <video src={item.mediaUrl} className="h-full w-full object-cover" muted preload="metadata" />
                 )}
                 {(item.mediaType === 'Embed' || !item.mediaUrl) && (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-900 to-indigo-950/60 p-4 text-center">
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-900 via-amethyst-950/80 to-amethyst-800/40 p-4 text-center">
                     <Instagram className="h-8 w-8 text-pink-400" />
                     <span className="text-xs text-slate-400">Instagram Link</span>
                   </div>
@@ -191,7 +191,7 @@ export function MediaLibraryPage() {
                 <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3">
                   <button
                     onClick={() => setEditItem(item)}
-                    className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
+                    className="text-xs font-medium text-gold-300 hover:text-gold-200"
                   >
                     Edit Settings
                   </button>
@@ -249,7 +249,7 @@ export function MediaLibraryPage() {
                   setUploadDuration('10')
                 }
               }}
-              className="mt-1.5 block w-full rounded-xl border border-dashed border-slate-700 bg-slate-950 p-3 text-xs text-slate-300 file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+              className="mt-1.5 block w-full rounded-xl border border-dashed border-gold-400/30 bg-slate-950 p-3 text-xs text-slate-300 file:mr-4 file:rounded-lg file:border-0 file:bg-gold-400 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#150724] hover:file:bg-gold-300"
             />
           </div>
           <div>
@@ -258,7 +258,7 @@ export function MediaLibraryPage() {
               value={uploadTitle}
               onChange={(e) => setUploadTitle(e.target.value)}
               placeholder="New Collection Reel"
-              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-gold-400 focus:outline-none"
             />
           </div>
           <div>
@@ -268,7 +268,7 @@ export function MediaLibraryPage() {
                 <button
                   type="button"
                   onClick={() => setUploadDuration(String(detectedVideoDuration))}
-                  className="text-[11px] font-medium text-indigo-400 hover:text-indigo-300"
+                  className="text-[11px] font-medium text-gold-300 hover:text-gold-200"
                 >
                   Match video ({detectedVideoDuration}s)
                 </button>
@@ -280,7 +280,7 @@ export function MediaLibraryPage() {
               max={600}
               value={uploadDuration}
               onChange={(e) => setUploadDuration(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-gold-400 focus:outline-none"
             />
             <p className="mt-1 text-[11px] text-slate-500">
               {detectingDuration
@@ -311,7 +311,7 @@ export function MediaLibraryPage() {
           }}
           className="space-y-4"
         >
-          <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/10 p-3 text-xs text-indigo-200">
+          <div className="rounded-xl border border-gold-400/25 bg-gold-400/10 p-3 text-xs text-gold-200">
             Meta restricts cross-origin <code>/embed/</code> frames and disables unattended autoplay with sound. For hands-free, continuous ad loops without touching or scrolling, export and upload <strong>.mp4</strong> Reels directly via <strong>Upload Media</strong>.
           </div>
           <div>
@@ -322,7 +322,7 @@ export function MediaLibraryPage() {
               value={igUrl}
               onChange={(e) => setIgUrl(e.target.value)}
               placeholder="https://www.instagram.com/reel/CxYz123..."
-              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-gold-400 focus:outline-none"
             />
           </div>
           <div>
@@ -331,7 +331,7 @@ export function MediaLibraryPage() {
               value={igTitle}
               onChange={(e) => setIgTitle(e.target.value)}
               placeholder="Featured Reel"
-              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-gold-400 focus:outline-none"
             />
           </div>
           <div>
@@ -342,7 +342,7 @@ export function MediaLibraryPage() {
               max={300}
               value={igDuration}
               onChange={(e) => setIgDuration(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-gold-400 focus:outline-none"
             />
           </div>
 
@@ -399,7 +399,7 @@ export function MediaLibraryPage() {
                 type="checkbox"
                 checked={editItem.isActive}
                 onChange={(e) => setEditItem({ ...editItem, isActive: e.target.checked })}
-                className="rounded border-slate-700 bg-slate-900 text-indigo-600"
+                className="rounded border-slate-700 bg-slate-900 text-gold-400 focus:ring-gold-400"
               />
               Active (eligible for playback)
             </label>

@@ -34,7 +34,7 @@ export function AnalyticsPage() {
         <Card className="p-6">
           <div className="flex items-center justify-between text-xs uppercase tracking-wider text-slate-400">
             <span>Plays (Last 7 Days)</span>
-            <PlayCircle className="h-4 w-4 text-indigo-400" />
+            <PlayCircle className="h-4 w-4 text-gold-400" />
           </div>
           <p className="mt-3 text-3xl font-bold text-white">
             {data.totalItemsPlayedLast7Days.toLocaleString()}

@@ -32,9 +32,9 @@ export function SocialAccountsPage() {
         </Link>
       </div>
 
-      <Card className="border-indigo-500/20 bg-indigo-500/5 p-5">
+      <Card className="border-gold-400/25 bg-amethyst-950/40 p-5">
         <div className="flex items-start gap-3">
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-indigo-400" />
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-gold-400" />
           <div className="text-xs leading-relaxed text-slate-300">
             <p className="font-semibold text-white">Official Meta Policy &amp; Serverless Mode</p>
             <p className="mt-1">

@@ -116,7 +116,7 @@ function SortablePlaylistRow({
             type="checkbox"
             checked={item.isEnabled}
             onChange={(e) => onToggle(item.id, e.target.checked)}
-            className="rounded border-slate-700 bg-slate-900 text-indigo-600"
+            className="rounded border-slate-700 bg-slate-900 text-gold-400 focus:ring-gold-400"
           />
           Enabled
         </label>
@@ -279,7 +279,7 @@ export function PlaylistsPage() {
                 key={pl.id}
                 className={`cursor-pointer p-4 transition ${
                   pl.id === selectedId
-                    ? 'border-indigo-500/60 bg-indigo-500/10'
+                    ? 'border-gold-400/60 bg-gold-400/10'
                     : 'hover:border-slate-700'
                 }`}
               >
@@ -468,13 +468,13 @@ export function PlaylistsPage() {
               <button
                 key={m.id}
                 onClick={() => addItemMutation.mutate(m.id)}
-                className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 p-3 text-left hover:border-indigo-500"
+                className="flex items-center justify-between rounded-xl border border-gold-400/15 bg-slate-950 p-3 text-left transition hover:border-gold-400/60 hover:bg-slate-900"
               >
                 <div className="min-w-0 pr-2">
                   <p className="truncate text-sm font-medium text-white">{m.title}</p>
                   <p className="text-xs text-slate-400">{m.mediaType} • {m.durationSeconds}s</p>
                 </div>
-                <Plus className="h-4 w-4 shrink-0 text-indigo-400" />
+                <Plus className="h-4 w-4 shrink-0 text-gold-300" />
               </button>
             ))}
           </div>

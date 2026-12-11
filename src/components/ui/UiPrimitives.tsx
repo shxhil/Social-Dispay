@@ -12,9 +12,9 @@ export function Button({
   size?: 'sm' | 'md' | 'lg'
 }) {
   const variants = {
-    primary: 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-950/50',
-    secondary: 'bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700',
-    ghost: 'bg-transparent hover:bg-slate-800/70 text-slate-300',
+    primary: 'bg-gold-metallic text-[#150724] font-semibold border border-gold-200/40',
+    secondary: 'bg-slate-800/90 hover:bg-slate-700 text-slate-100 border border-gold-400/20',
+    ghost: 'bg-transparent hover:bg-slate-800/70 hover:text-gold-200 text-slate-300',
     danger: 'bg-rose-600 hover:bg-rose-500 text-white'
   }
   const sizes = {
@@ -41,7 +41,7 @@ export function Card({
   children: React.ReactNode
 }) {
   return (
-    <div className={`rounded-2xl border border-slate-800/90 bg-slate-900/70 backdrop-blur-sm ${className}`}>
+    <div className={`rounded-2xl border border-gold-400/15 bg-slate-900/75 shadow-lg shadow-black/30 backdrop-blur-md ${className}`}>
       {children}
     </div>
   )
@@ -51,7 +51,7 @@ export function Badge({
   tone = 'slate',
   children
 }: {
-  tone?: 'slate' | 'emerald' | 'amber' | 'rose' | 'indigo'
+  tone?: 'slate' | 'emerald' | 'amber' | 'rose' | 'indigo' | 'gold'
   children: React.ReactNode
 }) {
   const tones = {
@@ -59,7 +59,8 @@ export function Badge({
     emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
     amber: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
     rose: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-    indigo: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
+    indigo: 'bg-amethyst-500/20 text-amethyst-200 border-amethyst-400/35',
+    gold: 'bg-gold-400/15 text-gold-300 border-gold-400/35'
   }
 
   return (
@@ -85,8 +86,8 @@ export function Modal({
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-      <div className={`w-full ${maxWidth} rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl`}>
-        <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+      <div className={`w-full ${maxWidth} rounded-2xl border border-gold-400/25 bg-slate-900/95 shadow-2xl shadow-black/60`}>
+        <div className="flex items-center justify-between border-b border-gold-400/15 px-6 py-4">
           <h3 className="text-base font-semibold text-white">{title}</h3>
           <button
             onClick={onClose}
@@ -115,7 +116,7 @@ export function EmptyState({
 }) {
   return (
     <Card className="flex flex-col items-center justify-center p-12 text-center">
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400">
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-gold-400/25 bg-gradient-to-br from-amethyst-800/70 to-slate-900 text-gold-300 shadow-inner shadow-gold-400/10">
         {icon}
       </div>
       <h3 className="text-base font-semibold text-white">{title}</h3>

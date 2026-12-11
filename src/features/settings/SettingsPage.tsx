@@ -178,7 +178,7 @@ export function SettingsPage() {
           </div>
 
           {message && (
-            <p className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-200">
+            <p className="rounded-lg border border-gold-400/30 bg-gold-400/10 px-3 py-2 text-xs text-gold-200">
               {message}
             </p>
           )}

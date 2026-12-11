@@ -205,7 +205,7 @@ export function DisplaysPage() {
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
                     {d.location || 'Unspecified location'} • {d.orientation} • Code:{' '}
-                    <span className="font-mono text-indigo-400">{d.deviceCode}</span>
+                    <span className="font-mono text-gold-300">{d.deviceCode}</span>
                   </p>
                 </div>
 
@@ -363,8 +363,8 @@ export function DisplaysPage() {
             <p className="text-sm text-slate-300">
               Open the screen link on your iPad, phone, or laptop and enter this one-time code (valid 15 minutes):
             </p>
-            <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-5 text-center">
-              <p className="text-xs uppercase tracking-wider text-indigo-300">Pairing Code</p>
+            <div className="rounded-2xl border border-gold-400/35 bg-gradient-to-br from-amethyst-900/50 via-slate-950/80 to-gold-950/30 p-5 text-center">
+              <p className="text-xs uppercase tracking-wider text-gold-300">Pairing Code</p>
               <p className="mt-2 font-mono text-3xl font-bold tracking-[0.25em] text-white">
                 {pairingResult.oneTimePairingCode}
               </p>
@@ -375,7 +375,7 @@ export function DisplaysPage() {
                 href={`${pairingResult.displayRoutePath}#pair=${pairingResult.oneTimePairingCode}`}
                 target="_blank"
                 rel="noreferrer"
-                className="shrink-0 font-semibold text-indigo-400 hover:text-indigo-300"
+                className="shrink-0 font-semibold text-gold-300 hover:text-gold-200"
               >
                 Auto-Pair & Open Screen →
               </a>
