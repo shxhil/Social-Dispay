@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
+  CheckCircle2,
+  Download,
   Maximize2,
   Monitor,
   Pause,
@@ -11,6 +13,16 @@ import {
   Wifi,
   WifiOff
 } from 'lucide-react'
+import {
+  collectCacheableUrls,
+  readPendingTelemetry,
+  requestPersistentDeviceStorage,
+  revokeObjectUrlMap,
+  saveLastPairedDisplayCode,
+  syncManifestMediaVault,
+  writePendingTelemetry,
+  type OfflineSyncState
+} from '../../lib/offlineMediaCache'
 import {
   fetchPlaybackManifest,
   pairDisplayDevice,
@@ -32,6 +44,11 @@ function getInstagramEmbedUrl(permalink?: string | null): string | null {
 
 const TRANSITION_DURATION_MS = 620
 const TRANSITION_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
+}
 
 function animateTransitionElement(
   el: HTMLElement | null,
@@ -123,6 +140,9 @@ export function DisplayPlayerPage() {
   const [activeIndex, setActiveIndex] = useState(0)
   const [transitionKey, setTransitionKey] = useState(0)
   const [realtimeConnected, setRealtimeConnected] = useState(false)
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine
+  )
   const [manifestError, setManifestError] = useState<string | null>(null)
   const [hudVisible, setHudVisible] = useState(false)
   const [naturalVideoDuration, setNaturalVideoDuration] = useState<number | null>(null)
@@ -134,9 +154,27 @@ export function DisplayPlayerPage() {
     direction: 'up' | 'down'
     key: number
   } | null>(null)
+  const [localBlobUrls, setLocalBlobUrls] = useState<Record<string, string>>({})
+  const [syncState, setSyncState] = useState<OfflineSyncState>({
+    totalCount: 0,
+    cachedCount: 0,
+    failedCount: 0,
+    syncing: false
+  })
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
+  const [isStandaloneApp, setIsStandaloneApp] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false
+    const nav = navigator as Navigator & { standalone?: boolean }
+    return (
+      Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches) ||
+      Boolean(nav.standalone)
+    )
+  })
 
   const containerRef = useRef<HTMLDivElement>(null)
   const videoSlotRefs = useRef<[HTMLVideoElement | null, HTMLVideoElement | null]>([null, null])
+  const blobUrlMapRef = useRef<Map<string, string>>(new Map())
+  const flushTelemetryRef = useRef<() => Promise<void>>(async () => {})
   const lastPlayedKeyRef = useRef<string>('')
   const lastAnimatedKeyRef = useRef<number>(0)
   const outgoingSlideRef = useRef<{
@@ -161,8 +199,36 @@ export function DisplayPlayerPage() {
   const nextItem: PlaybackItemManifest | null =
     items.length > 1 ? items[(activeIndex + 1) % items.length] : null
 
+  const resolveMediaUrl = useCallback(
+    (remoteUrl?: string | null): string | undefined => {
+      if (!remoteUrl) return undefined
+      return localBlobUrls[remoteUrl] ?? remoteUrl
+    },
+    [localBlobUrls]
+  )
+
+  const cacheableUrls = useMemo(() => collectCacheableUrls(manifest), [manifest])
+  const cacheableKey = cacheableUrls.join('|')
+
+  useEffect(() => {
+    if (!normalizedCode) return
+    const pending = readPendingTelemetry(normalizedCode)
+    playedDeltaRef.current = pending.played
+    errorDeltaRef.current = pending.errors
+  }, [normalizedCode])
+
+  useEffect(() => {
+    if (deviceToken && normalizedCode) {
+      saveLastPairedDisplayCode(normalizedCode)
+    }
+  }, [deviceToken, normalizedCode])
+
   const fetchManifest = useCallback(async () => {
     if (!deviceToken || !normalizedCode) return
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setManifestError('Offline mode: continuing with local playlist')
+      return
+    }
     try {
       const next = await fetchPlaybackManifest(normalizedCode, deviceToken)
       setManifest(next)
@@ -181,7 +247,7 @@ export function DisplayPlayerPage() {
         setDeviceToken(null)
         setActivated(false)
       } else {
-        setManifestError('Offline mode: continuing with cached playlist')
+        setManifestError('Offline mode: continuing with local playlist')
       }
     }
   }, [deviceToken, normalizedCode, activated])
@@ -189,6 +255,77 @@ export function DisplayPlayerPage() {
   useEffect(() => {
     void fetchManifest()
   }, [fetchManifest])
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true)
+      void fetchManifest()
+      void flushTelemetryRef.current()
+    }
+    const handleOffline = () => {
+      setIsOnline(false)
+      setManifestError('Offline mode: continuing with local playlist')
+    }
+    const handleInstallPrompt = (e: Event) => {
+      e.preventDefault()
+      setInstallPrompt(e as BeforeInstallPromptEvent)
+    }
+    const handleAppInstalled = () => {
+      setInstallPrompt(null)
+      setIsStandaloneApp(true)
+    }
+
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    window.addEventListener('beforeinstallprompt', handleInstallPrompt)
+    window.addEventListener('appinstalled', handleAppInstalled)
+
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+      window.removeEventListener('beforeinstallprompt', handleInstallPrompt)
+      window.removeEventListener('appinstalled', handleAppInstalled)
+    }
+  }, [fetchManifest])
+
+  useEffect(() => {
+    if (!deviceToken || cacheableUrls.length === 0) {
+      setSyncState({ totalCount: 0, cachedCount: 0, failedCount: 0, syncing: false })
+      return
+    }
+
+    const controller = new AbortController()
+    void syncManifestMediaVault(cacheableUrls, {
+      existingObjectUrls: blobUrlMapRef.current,
+      signal: controller.signal,
+      onProgress: (progress) => {
+        if (!controller.signal.aborted) {
+          setSyncState(progress)
+        }
+      },
+      onEntryReady: (remoteUrl, objectUrl) => {
+        if (controller.signal.aborted) return
+        blobUrlMapRef.current.set(remoteUrl, objectUrl)
+        setLocalBlobUrls((prev) =>
+          prev[remoteUrl] === objectUrl ? prev : { ...prev, [remoteUrl]: objectUrl }
+        )
+      }
+    }).then((result) => {
+      if (result.aborted) return
+      blobUrlMapRef.current = result.objectUrls
+      setLocalBlobUrls(Object.fromEntries(result.objectUrls.entries()))
+    })
+
+    return () => {
+      controller.abort()
+    }
+  }, [deviceToken, cacheableKey, isOnline, cacheableUrls])
+
+  useEffect(() => {
+    return () => {
+      revokeObjectUrlMap(blobUrlMapRef.current)
+    }
+  }, [])
 
   // Auto-probe audio policy on load
   useEffect(() => {
@@ -275,11 +412,12 @@ export function DisplayPlayerPage() {
     if (!deviceToken || !normalizedCode) return
 
     const sendTelemetry = async () => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return
+      const itemsDelta = playedDeltaRef.current
+      const errorsDelta = errorDeltaRef.current
+      playedDeltaRef.current = 0
+      errorDeltaRef.current = 0
       try {
-        const itemsDelta = playedDeltaRef.current
-        const errorsDelta = errorDeltaRef.current
-        playedDeltaRef.current = 0
-        errorDeltaRef.current = 0
         await recordDisplayTelemetry(
           normalizedCode,
           deviceToken,
@@ -287,16 +425,27 @@ export function DisplayPlayerPage() {
           itemsDelta,
           errorsDelta
         )
+        writePendingTelemetry(normalizedCode, {
+          played: playedDeltaRef.current,
+          errors: errorDeltaRef.current
+        })
       } catch {
-        // Keep playing offline
+        playedDeltaRef.current += itemsDelta
+        errorDeltaRef.current += errorsDelta
+        writePendingTelemetry(normalizedCode, {
+          played: playedDeltaRef.current,
+          errors: errorDeltaRef.current
+        })
       }
     }
 
+    flushTelemetryRef.current = sendTelemetry
     void sendTelemetry()
     const telemetryTimer = window.setInterval(() => void sendTelemetry(), 45_000)
     const manifestTimer = window.setInterval(() => void fetchManifest(), 60_000)
 
     return () => {
+      flushTelemetryRef.current = async () => {}
       window.clearInterval(telemetryTimer)
       window.clearInterval(manifestTimer)
     }
@@ -308,6 +457,10 @@ export function DisplayPlayerPage() {
       if (countAsPlay) {
         playedDeltaRef.current += 1
         consecutiveErrorsRef.current = 0
+        writePendingTelemetry(normalizedCode, {
+          played: playedDeltaRef.current,
+          errors: errorDeltaRef.current
+        })
       }
 
       const direction: 'up' | 'down' = delta > 0 ? 'up' : 'down'
@@ -320,7 +473,20 @@ export function DisplayPlayerPage() {
         }
         const activeVideo = videoSlotRefs.current[activeSlot]
         if (activeVideo) {
-          activeVideo.currentTime = 0
+          const singleRemote = currentItem?.mediaUrl
+          const singleTarget = resolveMediaUrl(singleRemote) ?? singleRemote
+          if (
+            singleRemote &&
+            singleTarget &&
+            activeVideo.getAttribute('data-active-src') !== singleTarget
+          ) {
+            activeVideo.setAttribute('data-remote-src', singleRemote)
+            activeVideo.setAttribute('data-active-src', singleTarget)
+            activeVideo.src = singleTarget
+            activeVideo.load()
+          } else {
+            activeVideo.currentTime = 0
+          }
           void activeVideo.play().catch(() => {})
         }
         setTransitionKey((k) => k + 1)
@@ -354,7 +520,17 @@ export function DisplayPlayerPage() {
       setActiveIndex(targetIndex)
       setTransitionKey((k) => k + 1)
     },
-    [items.length, manifest?.loopEnabled, manifest?.transitionEffect, activeIndex, activeSlot, currentItem, transitionKey]
+    [
+      items.length,
+      manifest?.loopEnabled,
+      manifest?.transitionEffect,
+      activeIndex,
+      activeSlot,
+      currentItem,
+      transitionKey,
+      normalizedCode,
+      resolveMediaUrl
+    ]
   )
 
   const advanceNext = useCallback(() => {
@@ -370,6 +546,11 @@ export function DisplayPlayerPage() {
   }, [])
 
   // Duration & customization timer (natural video length by default, or exact cut-off / loop duration)
+  const hasOfflinePlayableItems = useMemo(
+    () => items.some((i) => i.mediaType !== 'Embed'),
+    [items]
+  )
+
   useEffect(() => {
     if (!activated || !currentItem) return
 
@@ -406,7 +587,11 @@ export function DisplayPlayerPage() {
       }
     }
 
-    const ms = Math.max(3, Math.round(currentItem.durationSeconds || 10)) * 1000
+    const baseSeconds =
+      !isOnline && currentItem.mediaType === 'Embed' && hasOfflinePlayableItems
+        ? 3
+        : Math.max(3, Math.round(currentItem.durationSeconds || 10))
+    const ms = baseSeconds * 1000
     const remainingMs = Math.max(250, ms - slotElapsedMsRef.current)
     const timer = window.setTimeout(advanceNext, remainingMs)
     return () => {
@@ -416,7 +601,16 @@ export function DisplayPlayerPage() {
       }
       window.clearTimeout(timer)
     }
-  }, [activated, paused, currentItem, transitionKey, naturalVideoDuration, advanceNext])
+  }, [
+    activated,
+    paused,
+    currentItem,
+    transitionKey,
+    naturalVideoDuration,
+    advanceNext,
+    isOnline,
+    hasOfflinePlayableItems
+  ])
 
   // Persistent dual <video> slot controller (preserves gesture unlock & enables seamless scroll push)
   useEffect(() => {
@@ -431,17 +625,24 @@ export function DisplayPlayerPage() {
       return
     }
 
-    const targetUrl = currentItem!.mediaUrl!
+    const remoteUrl = currentItem!.mediaUrl!
+    const targetUrl = resolveMediaUrl(remoteUrl) ?? remoteUrl
     const playKey = `${currentItem!.playlistItemId}-${transitionKey}`
     const isNewSlot = lastPlayedKeyRef.current !== playKey
     lastPlayedKeyRef.current = playKey
 
-    if (video.getAttribute('data-active-src') !== targetUrl) {
+    if (video.getAttribute('data-remote-src') !== remoteUrl) {
       setNaturalVideoDuration(null)
+      video.setAttribute('data-remote-src', remoteUrl)
       video.setAttribute('data-active-src', targetUrl)
       video.src = targetUrl
       video.load()
     } else if (isNewSlot) {
+      if (video.getAttribute('data-active-src') !== targetUrl) {
+        video.setAttribute('data-active-src', targetUrl)
+        video.src = targetUrl
+        video.load()
+      }
       if (Number.isFinite(video.duration) && video.duration > 0) {
         setNaturalVideoDuration(video.duration)
       }
@@ -462,7 +663,7 @@ export function DisplayPlayerPage() {
     } else {
       video.pause()
     }
-  }, [activated, paused, muted, volume, currentItem, transitionKey, activeSlot])
+  }, [activated, paused, muted, volume, currentItem, transitionKey, activeSlot, resolveMediaUrl])
 
   // Preload upcoming video on inactive slot once transition settles
   useEffect(() => {
@@ -475,17 +676,21 @@ export function DisplayPlayerPage() {
 
     preloadVideo.getAnimations?.().forEach((anim) => anim.cancel())
 
-    if (preloadVideo.getAttribute('data-active-src') !== nextItem.mediaUrl) {
+    const preloadRemote = nextItem.mediaUrl
+    const preloadTarget = resolveMediaUrl(preloadRemote) ?? preloadRemote
+
+    if (preloadVideo.getAttribute('data-active-src') !== preloadTarget) {
       preloadVideo.pause()
       preloadVideo.muted = true
-      preloadVideo.setAttribute('data-active-src', nextItem.mediaUrl)
-      preloadVideo.src = nextItem.mediaUrl
+      preloadVideo.setAttribute('data-remote-src', preloadRemote)
+      preloadVideo.setAttribute('data-active-src', preloadTarget)
+      preloadVideo.src = preloadTarget
       preloadVideo.load()
     } else if (preloadVideo.currentTime > 0.05) {
       preloadVideo.pause()
       preloadVideo.currentTime = 0
     }
-  }, [activated, activeSlot, nextItem, outgoingSlide])
+  }, [activated, activeSlot, nextItem, outgoingSlide, resolveMediaUrl])
 
   // Run Web Animations API transition strictly ONCE per transitionKey change
   useLayoutEffect(() => {
@@ -510,12 +715,23 @@ export function DisplayPlayerPage() {
     }
   }, [activated, transitionKey, activeSlot, currentItem?.mediaType, manifest?.transitionEffect, scrollDirection])
 
+  const handleInstallApp = async () => {
+    if (!installPrompt) return
+    await installPrompt.prompt()
+    const choice = await installPrompt.userChoice
+    if (choice.outcome === 'accepted') {
+      setInstallPrompt(null)
+    }
+  }
+
   const handleActivateDisplay = async () => {
     const shouldMute = manifest?.audioMode === 'Muted'
     setMuted(shouldMute)
     if (manifest) {
       setVolume(manifest.volumePercent)
     }
+
+    void requestPersistentDeviceStorage()
 
     const activeVideo = videoSlotRefs.current[activeSlot]
     const standByVideo = videoSlotRefs.current[activeSlot === 0 ? 1 : 0]
@@ -525,8 +741,10 @@ export function DisplayPlayerPage() {
       activeVideo.muted = shouldMute
       activeVideo.volume = Math.max(0, Math.min(1, (manifest?.volumePercent ?? 80) / 100))
       if (currentItem?.mediaType === 'Video' && currentItem.mediaUrl) {
-        activeVideo.setAttribute('data-active-src', currentItem.mediaUrl)
-        activeVideo.src = currentItem.mediaUrl
+        const initialUrl = resolveMediaUrl(currentItem.mediaUrl) ?? currentItem.mediaUrl
+        activeVideo.setAttribute('data-remote-src', currentItem.mediaUrl)
+        activeVideo.setAttribute('data-active-src', initialUrl)
+        activeVideo.src = initialUrl
       } else {
         activeVideo.src = SILENT_PROBE_WAV
       }
@@ -545,11 +763,13 @@ export function DisplayPlayerPage() {
       activeVideo.pause()
       activeVideo.removeAttribute('src')
       activeVideo.removeAttribute('data-active-src')
+      activeVideo.removeAttribute('data-remote-src')
     }
     if (standByVideo) {
       standByVideo.pause()
       standByVideo.removeAttribute('src')
       standByVideo.removeAttribute('data-active-src')
+      standByVideo.removeAttribute('data-remote-src')
     }
 
     setActivated(true)
@@ -577,6 +797,7 @@ export function DisplayPlayerPage() {
       try {
         const paired = await pairDisplayDevice(normalizedCode, rawCode)
         localStorage.setItem(tokenStorageKey(normalizedCode), paired.deviceToken)
+        saveLastPairedDisplayCode(normalizedCode)
         setDeviceToken(paired.deviceToken)
       } catch (err) {
         setPairError((err as Error).message)
@@ -605,6 +826,10 @@ export function DisplayPlayerPage() {
   const handleMediaError = () => {
     errorDeltaRef.current += 1
     consecutiveErrorsRef.current += 1
+    writePendingTelemetry(normalizedCode, {
+      played: playedDeltaRef.current,
+      errors: errorDeltaRef.current
+    })
     if (consecutiveErrorsRef.current >= Math.max(items.length, 1)) {
       return
     }
@@ -636,7 +861,16 @@ export function DisplayPlayerPage() {
       (playStartedAtRef.current !== null ? Date.now() - playStartedAtRef.current : 0)
 
     if (mode === 'loop_until_duration' && elapsedMs < targetSeconds * 1000 - 400 && activeVideo) {
-      activeVideo.currentTime = 0
+      const remoteUrl = currentItem.mediaUrl
+      const targetUrl = resolveMediaUrl(remoteUrl) ?? remoteUrl
+      if (remoteUrl && targetUrl && activeVideo.getAttribute('data-active-src') !== targetUrl) {
+        activeVideo.setAttribute('data-remote-src', remoteUrl)
+        activeVideo.setAttribute('data-active-src', targetUrl)
+        activeVideo.src = targetUrl
+        activeVideo.load()
+      } else {
+        activeVideo.currentTime = 0
+      }
       void activeVideo.play().catch(() => {})
       return
     }
@@ -755,7 +989,7 @@ export function DisplayPlayerPage() {
         <div className="relative z-10 max-w-lg rounded-3xl border border-gold-400/25 bg-slate-900/85 p-8 shadow-2xl shadow-black/70 backdrop-blur-xl sm:p-10">
           {manifest?.businessLogoUrl && (
             <img
-              src={manifest.businessLogoUrl}
+              src={resolveMediaUrl(manifest.businessLogoUrl)}
               alt={manifest.businessName}
               className="mx-auto mb-5 h-14 w-auto rounded-lg object-contain"
             />
@@ -771,16 +1005,47 @@ export function DisplayPlayerPage() {
               ? `${manifest.businessName} • ${manifest.items.length} item(s) queued`
               : 'Loading playlist manifest...'}
           </p>
+          {syncState.totalCount > 0 && (
+            <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-slate-950/75 px-3 py-1 text-xs">
+              {syncState.cachedCount >= syncState.totalCount && !syncState.syncing ? (
+                <>
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="text-emerald-300">
+                    Offline ready ({syncState.cachedCount}/{syncState.totalCount} saved locally)
+                  </span>
+                </>
+              ) : (
+                <>
+                  <RefreshCw className={`h-3.5 w-3.5 text-gold-300 ${syncState.syncing ? 'animate-spin' : ''}`} />
+                  <span className="text-slate-300">
+                    {isOnline
+                      ? `Syncing offline vault (${syncState.cachedCount}/${syncState.totalCount})...`
+                      : `Offline cache (${syncState.cachedCount}/${syncState.totalCount} available)`}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
           <p className="mt-4 rounded-xl border border-gold-400/15 bg-slate-950/75 p-3 text-xs text-slate-400">
-            Tap once to unlock continuous video sound ({manifest?.audioMode === 'Muted' ? 'Configured: Muted' : `Audio at ${manifest?.volumePercent ?? 80}%`}). On iPad/mobile, use <strong>Add to Home Screen</strong> for edge-to-edge fullscreen.
+            Tap once to unlock continuous video sound ({manifest?.audioMode === 'Muted' ? 'Configured: Muted' : `Audio at ${manifest?.volumePercent ?? 80}%`}). Cached media loops offline with zero mobile data.
           </p>
           <button
             onClick={() => void handleActivateDisplay()}
-            className="mt-7 inline-flex w-full items-center justify-center gap-3 rounded-2xl bg-gold-metallic px-8 py-4 text-base font-bold text-[#150724] shadow-xl shadow-gold-950/60 transition"
+            className="mt-6 inline-flex w-full items-center justify-center gap-3 rounded-2xl bg-gold-metallic px-8 py-4 text-base font-bold text-[#150724] shadow-xl shadow-gold-950/60 transition"
           >
             <Play className="h-5 w-5 fill-current" />
             Start Display
           </button>
+          {installPrompt && !isStandaloneApp && (
+            <button
+              type="button"
+              onClick={() => void handleInstallApp()}
+              className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-gold-400/30 bg-slate-950/80 px-4 py-2.5 text-xs font-semibold text-gold-200 transition hover:bg-slate-900"
+            >
+              <Download className="h-4 w-4" />
+              Install Local Screen App
+            </button>
+          )}
         </div>
       </div>
     )
@@ -828,7 +1093,7 @@ export function DisplayPlayerPage() {
           className={`pointer-events-none absolute inset-0 z-10 h-full w-full ${outgoingImageClass}`}
         >
           <img
-            src={outgoingSlide.item.mediaUrl}
+            src={resolveMediaUrl(outgoingSlide.item.mediaUrl)}
             alt=""
             className="h-full w-full object-contain"
           />
@@ -866,13 +1131,13 @@ export function DisplayPlayerPage() {
           {currentItem.mediaType === 'Image' && currentItem.mediaUrl && (
             <>
               <img
-                src={currentItem.mediaUrl}
+                src={resolveMediaUrl(currentItem.mediaUrl)}
                 alt=""
                 aria-hidden="true"
                 className="absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-3xl"
               />
               <img
-                src={currentItem.mediaUrl}
+                src={resolveMediaUrl(currentItem.mediaUrl)}
                 alt={currentItem.title}
                 onError={handleMediaError}
                 className="relative z-10 h-full w-full object-contain"
@@ -882,7 +1147,15 @@ export function DisplayPlayerPage() {
 
           {currentItem.mediaType === 'Embed' && (
             <div className="relative z-10 flex h-full w-full items-center justify-center bg-gradient-to-br from-[#0a0414] via-amethyst-950 to-amethyst-900 p-8">
-              {getInstagramEmbedUrl(currentItem.permalink ?? currentItem.mediaUrl) ? (
+              {!isOnline ? (
+                <div className="max-w-md rounded-3xl border border-gold-400/25 bg-slate-900/90 p-8 text-center shadow-2xl">
+                  <WifiOff className="mx-auto mb-3 h-8 w-8 text-amber-400" />
+                  <h3 className="text-lg font-bold text-white">{currentItem.title}</h3>
+                  <p className="mt-2 text-xs text-slate-400">
+                    Live Instagram link items pause without internet. Locally cached videos and posters continue looping automatically.
+                  </p>
+                </div>
+              ) : getInstagramEmbedUrl(currentItem.permalink ?? currentItem.mediaUrl) ? (
                 <iframe
                   src={getInstagramEmbedUrl(currentItem.permalink ?? currentItem.mediaUrl)!}
                   title={currentItem.title}
@@ -899,7 +1172,11 @@ export function DisplayPlayerPage() {
 
           <div className="pointer-events-none absolute bottom-5 left-6 z-20 flex items-center gap-3 rounded-2xl border border-gold-400/25 bg-[#120722]/80 px-4 py-2 shadow-lg shadow-black/40 backdrop-blur-md">
             {manifest?.businessLogoUrl && (
-              <img src={manifest.businessLogoUrl} alt="" className="h-7 w-7 rounded-md object-contain" />
+              <img
+                src={resolveMediaUrl(manifest.businessLogoUrl)}
+                alt=""
+                className="h-7 w-7 rounded-md object-contain"
+              />
             )}
             <div className="text-left">
               <p className="text-xs font-semibold tracking-wide text-white/95">
@@ -917,7 +1194,11 @@ export function DisplayPlayerPage() {
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center bg-slate-950 p-8 text-center">
           {manifest?.businessLogoUrl && (
-            <img src={manifest.businessLogoUrl} alt="" className="mb-4 h-16 w-auto object-contain" />
+            <img
+              src={resolveMediaUrl(manifest.businessLogoUrl)}
+              alt=""
+              className="mb-4 h-16 w-auto object-contain"
+            />
           )}
           <h2 className="text-2xl font-bold text-white">{manifest?.businessName ?? 'Social Display'}</h2>
           <p className="mt-2 text-sm text-slate-400">
@@ -926,7 +1207,7 @@ export function DisplayPlayerPage() {
         </div>
       )}
 
-      {nextItem?.mediaUrl && nextItem.mediaType === 'Image' && (
+      {nextItem?.mediaUrl && nextItem.mediaType === 'Image' && !localBlobUrls[nextItem.mediaUrl] && (
         <link rel="preload" as="image" href={nextItem.mediaUrl} />
       )}
 
@@ -936,12 +1217,17 @@ export function DisplayPlayerPage() {
         }`}
       >
         <span className="flex items-center gap-1.5 px-2">
-          {realtimeConnected ? (
+          {isOnline && realtimeConnected ? (
             <Wifi className="h-3.5 w-3.5 text-emerald-400" />
           ) : (
             <WifiOff className="h-3.5 w-3.5 text-amber-400" />
           )}
-          {manifestError ? 'Cached' : 'Live'}
+          {!isOnline ? 'Offline' : manifestError ? 'Cached' : 'Live'}
+          {syncState.totalCount > 0 && (
+            <span className="ml-1 rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] text-gold-200">
+              {syncState.cachedCount}/{syncState.totalCount}
+            </span>
+          )}
         </span>
         <button onClick={() => setPaused((p) => !p)} className="rounded-lg p-1.5 hover:bg-white/10" title="Play/Pause">
           {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}

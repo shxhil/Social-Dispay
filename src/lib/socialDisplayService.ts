@@ -164,7 +164,11 @@ async function uploadFileWithRetry(storagePath: string, file: File, contentType:
     try {
       const { error } = await supabase.storage
         .from(STORAGE_BUCKET)
-        .upload(storagePath, file, { contentType, upsert: attempt > 1 })
+        .upload(storagePath, file, {
+          contentType,
+          cacheControl: '31536000',
+          upsert: attempt > 1
+        })
 
       if (!error) return
       lastMessage = error.message
@@ -774,13 +778,14 @@ export async function recordDisplayTelemetry(
   itemsDelta: number,
   errorsDelta: number
 ): Promise<void> {
-  await supabase.rpc('record_display_telemetry', {
+  const { error } = await supabase.rpc('record_display_telemetry', {
     p_device_code: deviceCode,
     p_device_secret: deviceToken,
     p_playlist_id: playlistId,
     p_items_delta: itemsDelta,
     p_errors_delta: errorsDelta
   })
+  if (error) throw new Error(error.message)
 }
 
 export async function fetchSocialAccounts(businessId: string): Promise<SocialAccount[]> {

@@ -18,6 +18,7 @@ import { SocialAccountsPage } from './features/social/SocialAccountsPage'
 import { AnalyticsPage } from './features/analytics/AnalyticsPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { DisplayPlayerPage } from './features/player/DisplayPlayerPage'
+import { readLastPairedDisplayCode } from './lib/offlineMediaCache'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -43,12 +44,35 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />
 }
 
+function RootRedirect() {
+  const { isAuthenticated, approval, loading } = useAuth()
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-400">
+        Loading workspace...
+      </div>
+    )
+  }
+  if (approval && approval.status !== 'approved') {
+    return <Navigate to="/pending-approval" replace />
+  }
+  if (isAuthenticated) {
+    return <Navigate to="/app/overview" replace />
+  }
+  const pairedCode = readLastPairedDisplayCode()
+  if (pairedCode) {
+    return <Navigate to={`/display/${pairedCode}`} replace />
+  }
+  return <Navigate to="/login" replace />
+}
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
           <Routes>
+            <Route path="/" element={<RootRedirect />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/pending-approval" element={<PendingApprovalPage />} />
@@ -77,7 +101,7 @@ export function App() {
               <Route path="settings" element={<SettingsPage />} />
             </Route>
 
-            <Route path="*" element={<Navigate to="/app/overview" replace />} />
+            <Route path="*" element={<RootRedirect />} />
           </Routes>
         </BrowserRouter>
       </AuthProvider>

@@ -3,8 +3,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 export const ADMIN_APPROVAL_EMAIL =
   Deno.env.get('ADMIN_APPROVAL_EMAIL')?.trim() || 'kamohamedshahil@gmail.com'
 
-const DEFAULT_PUBLIC_SITE_URL = 'https://social-dispay.vercel.app'
+const DEFAULT_PUBLIC_SITE_URL = 'https://socialdisplay.vercel.app'
 const ALLOWED_PUBLIC_ORIGINS = new Set([
+  'https://socialdisplay.vercel.app',
   'https://social-dispay.vercel.app',
   'http://localhost:5173',
   'http://127.0.0.1:5173'
