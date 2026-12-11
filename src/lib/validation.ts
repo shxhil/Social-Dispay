@@ -1,7 +1,7 @@
 import type { MediaType } from '../types/api'
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024
-export const MAX_VIDEO_BYTES = 100 * 1024 * 1024
+export const MAX_VIDEO_BYTES = 50 * 1024 * 1024
 export const MAX_FREE_STORAGE_MB = 1024
 
 const ALLOWED_FILE_SPECS: Record<string, { type: MediaType; mimes: string[] }> = {
@@ -24,13 +24,20 @@ export function validateUploadMetadata(file: { name: string; type: string; size:
     throw new Error('Unsupported file type. Allowed: .jpg, .jpeg, .png, .webp, .mp4, .webm.')
   }
 
-  if (file.type && !spec.mimes.includes(file.type.toLowerCase())) {
+  const normalizedType = file.type.toLowerCase()
+  if (
+    normalizedType &&
+    normalizedType !== 'application/octet-stream' &&
+    !spec.mimes.includes(normalizedType)
+  ) {
     throw new Error(`MIME type '${file.type}' does not match extension '${ext}'.`)
   }
 
   const maxBytes = spec.type === 'Image' ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES
   if (file.size <= 0 || file.size > maxBytes) {
-    throw new Error(`File size must be between 1 byte and ${maxBytes / (1024 * 1024)} MB.`)
+    throw new Error(
+      `File size must be between 1 byte and ${maxBytes / (1024 * 1024)} MB (Supabase free plan limit).`
+    )
   }
 
   return { ext, mediaType: spec.type }

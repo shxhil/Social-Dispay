@@ -34,6 +34,11 @@ describe('validation & domain helpers', () => {
     })
     expect(() => validateUploadMetadata({ name: 'script.exe', type: 'application/octet-stream', size: 500 })).toThrow()
     expect(() => validateUploadMetadata({ name: 'huge.png', type: 'image/png', size: 15 * 1024 * 1024 })).toThrow()
+    expect(() => validateUploadMetadata({ name: 'huge.mp4', type: 'video/mp4', size: 55 * 1024 * 1024 })).toThrow()
+    expect(validateUploadMetadata({ name: 'android-clip.mp4', type: 'application/octet-stream', size: 10 * 1024 * 1024 })).toEqual({
+      ext: '.mp4',
+      mediaType: 'Video'
+    })
   })
 
   it('generates formatted TV device codes', () => {

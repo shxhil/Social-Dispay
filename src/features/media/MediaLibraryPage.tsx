@@ -227,6 +227,7 @@ export function MediaLibraryPage() {
               onChange={(e) => {
                 const chosen = e.target.files?.[0] ?? null
                 setFile(chosen)
+                setFormError(null)
                 setDetectedVideoDuration(null)
                 if (!chosen) return
 
@@ -251,6 +252,11 @@ export function MediaLibraryPage() {
               }}
               className="mt-1.5 block w-full rounded-xl border border-dashed border-gold-400/30 bg-slate-950 p-3 text-xs text-slate-300 file:mr-4 file:rounded-lg file:border-0 file:bg-gold-400 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#150724] hover:file:bg-gold-300"
             />
+            {file && (
+              <p className="mt-1.5 text-[11px] text-slate-400">
+                Selected: <span className="text-slate-200">{file.name}</span> ({(file.size / (1024 * 1024)).toFixed(1)} MB) — max 50 MB per file.
+              </p>
+            )}
           </div>
           <div>
             <label className="text-xs font-medium text-slate-300">Display Title</label>
@@ -296,7 +302,11 @@ export function MediaLibraryPage() {
           <div className="flex justify-end gap-2.5 pt-2">
             <Button type="button" variant="secondary" onClick={() => setUploadOpen(false)}>Cancel</Button>
             <Button type="submit" disabled={uploadMutation.isPending}>
-              {uploadMutation.isPending ? 'Uploading...' : 'Upload Asset'}
+              {uploadMutation.isPending
+                ? file && file.size > 5 * 1024 * 1024
+                  ? `Uploading (${(file.size / (1024 * 1024)).toFixed(1)} MB)...`
+                  : 'Uploading...'
+                : 'Upload Asset'}
             </Button>
           </div>
         </form>

@@ -42,6 +42,7 @@ export function DisplaysPage() {
 
   const [registerOpen, setRegisterOpen] = useState(false)
   const [pairingResult, setPairingResult] = useState<RegisterDisplayResponse | null>(null)
+  const [copiedLink, setCopiedLink] = useState(false)
   const [editTarget, setEditTarget] = useState<DisplayDevice | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<DisplayDevice | null>(null)
 
@@ -159,6 +160,13 @@ export function DisplaysPage() {
     }
   }
 
+  const openRegisterModal = () => {
+    if (!defaultPlaylistId && playlists && playlists.length > 0) {
+      setDefaultPlaylistId(playlists[0].id)
+    }
+    setRegisterOpen(true)
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -168,7 +176,7 @@ export function DisplaysPage() {
             Launch your ad wall in any browser, iPad, phone, or TV and control playback live.
           </p>
         </div>
-        <Button onClick={() => setRegisterOpen(true)}>
+        <Button onClick={openRegisterModal}>
           <Plus className="h-4 w-4" />
           Register Display
         </Button>
@@ -181,7 +189,7 @@ export function DisplaysPage() {
           icon={<Tv className="h-6 w-6" />}
           title="No display screens connected"
           description="Register a browser, iPad, or store screen, then click Launch Screen to start your ad wall immediately."
-          action={<Button onClick={() => setRegisterOpen(true)}>Register First Screen</Button>}
+          action={<Button onClick={openRegisterModal}>Register First Screen</Button>}
         />
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
@@ -227,11 +235,19 @@ export function DisplaysPage() {
               </div>
 
               <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-300">
-                <div className="flex justify-between">
+                <div className="flex justify-between items-center">
                   <span className="text-slate-500">Assigned Playlist:</span>
-                  <span className="font-medium text-white">
-                    {d.activePlaylistName ?? 'None assigned'}
-                  </span>
+                  {d.activePlaylistName ? (
+                    <span className="font-medium text-white">{d.activePlaylistName}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setEditTarget(d)}
+                      className="font-medium text-gold-300 underline hover:text-gold-200"
+                    >
+                      Assign a playlist
+                    </button>
+                  )}
                 </div>
                 <div className="mt-1.5 flex justify-between">
                   <span className="text-slate-500">Audio:</span>
@@ -352,34 +368,67 @@ export function DisplaysPage() {
           </div>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setRegisterOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={registerMutation.isPending}>Generate Pairing Code</Button>
+            <Button type="submit" disabled={registerMutation.isPending}>
+              {registerMutation.isPending ? 'Saving...' : 'Save & Connect Screen'}
+            </Button>
           </div>
         </form>
       </Modal>
 
-      <Modal open={Boolean(pairingResult)} title="Screen Pairing Instructions" onClose={() => setPairingResult(null)}>
+      <Modal
+        open={Boolean(pairingResult)}
+        title="Launch or Pair Your Screen"
+        onClose={() => {
+          setCopiedLink(false)
+          setPairingResult(null)
+        }}
+      >
         {pairingResult && (
           <div className="space-y-4">
-            <p className="text-sm text-slate-300">
-              Open the screen link on your iPad, phone, or laptop and enter this one-time code (valid 15 minutes):
-            </p>
-            <div className="rounded-2xl border border-gold-400/35 bg-gradient-to-br from-amethyst-900/50 via-slate-950/80 to-gold-950/30 p-5 text-center">
-              <p className="text-xs uppercase tracking-wider text-gold-300">Pairing Code</p>
+            <div className="rounded-2xl border border-gold-400/25 bg-amethyst-950/60 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-gold-300">
+                Option 1 • Instant Auto-Connect (Recommended)
+              </p>
+              <p className="mt-1 text-xs text-slate-300">
+                Opens your ad wall right now with zero typing, or copy the link to open directly on your store iPad/TV browser:
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <a
+                  href={`${pairingResult.displayRoutePath}#pair=${pairingResult.oneTimePairingCode}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-gold-metallic px-4 py-2.5 text-xs font-bold text-[#150724]"
+                >
+                  Open Screen Now →
+                </a>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    const fullUrl = `${window.location.origin}${pairingResult.displayRoutePath}#pair=${pairingResult.oneTimePairingCode}`
+                    await navigator.clipboard?.writeText(fullUrl).catch(() => {})
+                    setCopiedLink(true)
+                    setTimeout(() => setCopiedLink(false), 2500)
+                  }}
+                >
+                  {copiedLink ? 'Copied!' : 'Copy Screen Link'}
+                </Button>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-gold-400/25 bg-gradient-to-br from-amethyst-900/40 via-slate-950/80 to-gold-950/20 p-4 text-center">
+              <p className="text-xs uppercase tracking-wider text-gold-300">
+                Option 2 • Manual 8-Character Pairing Code (15 min)
+              </p>
+              <p className="mt-1 text-[11px] text-slate-400">
+                Only needed if you type <span className="font-mono text-slate-200">{pairingResult.displayRoutePath}</span> manually on another screen:
+              </p>
               <p className="mt-2 font-mono text-3xl font-bold tracking-[0.25em] text-white">
                 {pairingResult.oneTimePairingCode}
               </p>
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-4 py-3 text-xs">
-              <span className="truncate font-mono text-slate-300">{pairingResult.displayRoutePath}</span>
-              <a
-                href={`${pairingResult.displayRoutePath}#pair=${pairingResult.oneTimePairingCode}`}
-                target="_blank"
-                rel="noreferrer"
-                className="shrink-0 font-semibold text-gold-300 hover:text-gold-200"
-              >
-                Auto-Pair & Open Screen →
-              </a>
-            </div>
+
             <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-[11px] leading-relaxed text-slate-400">
               <p className="font-semibold text-slate-200">Laptop / Tablet Sound Tip</p>
               <p className="mt-1">

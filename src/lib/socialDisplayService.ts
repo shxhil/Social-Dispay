@@ -141,6 +141,50 @@ export async function fetchMedia(
   }))
 }
 
+function isRetryableUploadError(message: string): boolean {
+  const msg = message.toLowerCase()
+  return (
+    msg.includes('failed to fetch') ||
+    msg.includes('load failed') ||
+    msg.includes('network') ||
+    msg.includes('timeout') ||
+    msg.includes('temporar') ||
+    msg.includes('502') ||
+    msg.includes('503') ||
+    msg.includes('504') ||
+    msg.includes('429')
+  )
+}
+
+async function uploadFileWithRetry(storagePath: string, file: File, contentType: string): Promise<void> {
+  const maxAttempts = 3
+  let lastMessage = 'Upload failed.'
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const { error } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .upload(storagePath, file, { contentType, upsert: attempt > 1 })
+
+      if (!error) return
+      lastMessage = error.message
+      if (attempt < maxAttempts && isRetryableUploadError(error.message)) {
+        await new Promise((resolve) => setTimeout(resolve, attempt * 900))
+        continue
+      }
+      throw new Error(error.message)
+    } catch (err) {
+      const message = (err as Error).message || 'Network upload interruption.'
+      lastMessage = message
+      if (attempt < maxAttempts && isRetryableUploadError(message)) {
+        await new Promise((resolve) => setTimeout(resolve, attempt * 900))
+        continue
+      }
+      throw new Error(lastMessage)
+    }
+  }
+}
+
 export async function uploadMedia(
   businessId: string,
   userId: string,
@@ -160,11 +204,12 @@ export async function uploadMedia(
     throw new Error('Storage quota exceeded (1 GB free limit). Delete unused creatives first.')
   }
 
+  const fallbackMime = mediaType === 'Video' ? (ext === '.webm' ? 'video/webm' : 'video/mp4') : 'image/jpeg'
+  const effectiveContentType =
+    file.type && file.type.toLowerCase() !== 'application/octet-stream' ? file.type : fallbackMime
+
   const storagePath = `${businessId}/media/${crypto.randomUUID()}${ext}`
-  const { error: uploadErr } = await supabase.storage
-    .from(STORAGE_BUCKET)
-    .upload(storagePath, file, { contentType: file.type, upsert: false })
-  if (uploadErr) throw new Error(uploadErr.message)
+  await uploadFileWithRetry(storagePath, file, effectiveContentType)
 
   const cleanTitle = title?.trim() || file.name.replace(/\.[^.]+$/, '')
   const effectiveDuration = Math.max(3, Math.min(600, durationSeconds ?? (mediaType === 'Video' ? 30 : 12)))
@@ -176,7 +221,7 @@ export async function uploadMedia(
     media_type: mediaType,
     source_type: 'UploadedFile',
     storage_path: storagePath,
-    mime_type: file.type,
+    mime_type: effectiveContentType,
     file_size_bytes: file.size,
     duration_seconds: effectiveDuration,
     has_audio: mediaType === 'Video',
