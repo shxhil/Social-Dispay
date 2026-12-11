@@ -48,6 +48,22 @@ function SortablePlaylistRow({
     transition
   }
 
+  const effectiveSeconds = item.durationOverrideSeconds ?? item.defaultDurationSeconds
+  const [draftDuration, setDraftDuration] = useState(String(effectiveSeconds))
+
+  useEffect(() => {
+    setDraftDuration(String(effectiveSeconds))
+  }, [effectiveSeconds])
+
+  const commitDuration = () => {
+    const parsed = Number(draftDuration)
+    const clamped = Number.isFinite(parsed) && parsed > 0 ? Math.max(3, Math.min(600, Math.round(parsed))) : effectiveSeconds
+    setDraftDuration(String(clamped))
+    if (clamped !== effectiveSeconds) {
+      onDurationChange(item.id, clamped)
+    }
+  }
+
   return (
     <div
       ref={setNodeRef}
@@ -66,7 +82,12 @@ function SortablePlaylistRow({
         </button>
         <div>
           <p className="text-sm font-medium text-white">{item.title}</p>
-          <p className="text-xs text-slate-400">{item.mediaType} • {item.sourceType}</p>
+          <p className="text-xs text-slate-400">
+            {item.mediaType} • {item.sourceType}
+            {item.durationOverrideSeconds != null && item.durationOverrideSeconds !== item.defaultDurationSeconds
+              ? ' • Custom duration'
+              : ''}
+          </p>
         </div>
       </div>
 
@@ -76,8 +97,14 @@ function SortablePlaylistRow({
             type="number"
             min={3}
             max={600}
-            value={item.durationOverrideSeconds ?? item.defaultDurationSeconds}
-            onChange={(e) => onDurationChange(item.id, Number(e.target.value) || 10)}
+            value={draftDuration}
+            onChange={(e) => setDraftDuration(e.target.value)}
+            onBlur={commitDuration}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.currentTarget.blur()
+              }
+            }}
             className="w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white"
             aria-label="Duration seconds"
           />

@@ -4,7 +4,9 @@ import {
   generateDeviceCode,
   inspectInstagramUrl,
   isDailyScheduleActive,
+  normalizeDetectedDurationSeconds,
   resolveAuthEmail,
+  resolveVideoPlaybackBehavior,
   validateUploadMetadata,
   validateUsername
 } from './validation'
@@ -58,5 +60,15 @@ describe('validation & domain helpers', () => {
     expect(formatDisplayIdentifier('u.purplebee@users.socialdisplay.app')).toBe('@purplebee')
     expect(() => validateUsername('ab')).toThrow()
     expect(() => validateUsername('bad name!')).toThrow()
+  })
+
+  it('normalizes detected video durations and selects playback mode accurately', () => {
+    expect(normalizeDetectedDurationSeconds(5.7)).toBe(6)
+    expect(normalizeDetectedDurationSeconds(1.2)).toBe(3)
+    expect(normalizeDetectedDurationSeconds(900)).toBe(600)
+
+    expect(resolveVideoPlaybackBehavior(6, 6.1)).toEqual({ mode: 'natural', targetSeconds: 6 })
+    expect(resolveVideoPlaybackBehavior(8, 25.0)).toEqual({ mode: 'cutoff', targetSeconds: 8 })
+    expect(resolveVideoPlaybackBehavior(18, 6.0)).toEqual({ mode: 'loop_until_duration', targetSeconds: 18 })
   })
 })

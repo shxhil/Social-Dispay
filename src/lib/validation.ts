@@ -216,3 +216,62 @@ export function formatDisplayIdentifier(
   }
   return email
 }
+
+export function normalizeDetectedDurationSeconds(rawSeconds: number): number {
+  if (!Number.isFinite(rawSeconds) || rawSeconds <= 0) return 10
+  return Math.max(3, Math.min(600, Math.round(rawSeconds)))
+}
+
+export async function detectVideoDurationSeconds(file: File): Promise<number | null> {
+  if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return null
+  }
+  return await new Promise<number | null>((resolve) => {
+    const objectUrl = URL.createObjectURL(file)
+    const video = document.createElement('video')
+    video.preload = 'metadata'
+
+    const finish = (seconds: number | null) => {
+      window.clearTimeout(timeout)
+      video.onloadedmetadata = null
+      video.onerror = null
+      video.removeAttribute('src')
+      URL.revokeObjectURL(objectUrl)
+      resolve(seconds)
+    }
+
+    const timeout = window.setTimeout(() => finish(null), 5000)
+
+    video.onloadedmetadata = () => {
+      if (Number.isFinite(video.duration) && video.duration > 0) {
+        finish(normalizeDetectedDurationSeconds(video.duration))
+      } else {
+        finish(null)
+      }
+    }
+
+    video.onerror = () => finish(null)
+    video.src = objectUrl
+  })
+}
+
+export type VideoPlaybackMode = 'natural' | 'cutoff' | 'loop_until_duration'
+
+export function resolveVideoPlaybackBehavior(
+  configuredSeconds: number,
+  naturalDurationSeconds: number | null
+): { mode: VideoPlaybackMode; targetSeconds: number } {
+  const safeConfigured = Math.max(3, Math.min(600, Math.round(configuredSeconds || 10)))
+  if (!naturalDurationSeconds || !Number.isFinite(naturalDurationSeconds) || naturalDurationSeconds <= 0) {
+    return { mode: 'natural', targetSeconds: safeConfigured }
+  }
+
+  const roundedNatural = Math.max(1, Math.round(naturalDurationSeconds))
+  if (Math.abs(safeConfigured - roundedNatural) <= 1) {
+    return { mode: 'natural', targetSeconds: safeConfigured }
+  }
+  if (safeConfigured < roundedNatural - 1) {
+    return { mode: 'cutoff', targetSeconds: safeConfigured }
+  }
+  return { mode: 'loop_until_duration', targetSeconds: safeConfigured }
+}

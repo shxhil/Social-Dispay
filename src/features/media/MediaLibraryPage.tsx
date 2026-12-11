@@ -10,6 +10,7 @@ import {
   uploadMedia
 } from '../../lib/socialDisplayService'
 import { Badge, Button, Card, ConfirmDialog, EmptyState, Modal, Skeleton } from '../../components/ui/UiPrimitives'
+import { detectVideoDurationSeconds } from '../../lib/validation'
 import type { MediaItem } from '../../types/api'
 
 export function MediaLibraryPage() {
@@ -29,6 +30,8 @@ export function MediaLibraryPage() {
   const [file, setFile] = useState<File | null>(null)
   const [uploadTitle, setUploadTitle] = useState('')
   const [uploadDuration, setUploadDuration] = useState('12')
+  const [detectedVideoDuration, setDetectedVideoDuration] = useState<number | null>(null)
+  const [detectingDuration, setDetectingDuration] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
   const [igUrl, setIgUrl] = useState('')
@@ -52,6 +55,9 @@ export function MediaLibraryPage() {
       setUploadOpen(false)
       setFile(null)
       setUploadTitle('')
+      setUploadDuration('12')
+      setDetectedVideoDuration(null)
+      setDetectingDuration(false)
       setFormError(null)
     },
     onError: (err) => setFormError((err as Error).message)
@@ -218,7 +224,31 @@ export function MediaLibraryPage() {
               type="file"
               accept=".jpg,.jpeg,.png,.webp,.mp4,.webm"
               required
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                const chosen = e.target.files?.[0] ?? null
+                setFile(chosen)
+                setDetectedVideoDuration(null)
+                if (!chosen) return
+
+                const isVideo =
+                  chosen.type.startsWith('video/') ||
+                  chosen.name.toLowerCase().endsWith('.mp4') ||
+                  chosen.name.toLowerCase().endsWith('.webm')
+
+                if (isVideo) {
+                  setDetectingDuration(true)
+                  void detectVideoDurationSeconds(chosen).then((sec) => {
+                    setDetectingDuration(false)
+                    if (sec !== null) {
+                      setDetectedVideoDuration(sec)
+                      setUploadDuration(String(sec))
+                    }
+                  })
+                } else {
+                  setDetectingDuration(false)
+                  setUploadDuration('10')
+                }
+              }}
               className="mt-1.5 block w-full rounded-xl border border-dashed border-slate-700 bg-slate-950 p-3 text-xs text-slate-300 file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
             />
           </div>
@@ -232,7 +262,18 @@ export function MediaLibraryPage() {
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-slate-300">Default Duration (seconds)</label>
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-slate-300">Playing Duration (seconds)</label>
+              {detectedVideoDuration !== null && Number(uploadDuration) !== detectedVideoDuration && (
+                <button
+                  type="button"
+                  onClick={() => setUploadDuration(String(detectedVideoDuration))}
+                  className="text-[11px] font-medium text-indigo-400 hover:text-indigo-300"
+                >
+                  Match video ({detectedVideoDuration}s)
+                </button>
+              )}
+            </div>
             <input
               type="number"
               min={3}
@@ -241,6 +282,13 @@ export function MediaLibraryPage() {
               onChange={(e) => setUploadDuration(e.target.value)}
               className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
             />
+            <p className="mt-1 text-[11px] text-slate-500">
+              {detectingDuration
+                ? 'Detecting uploaded video length...'
+                : detectedVideoDuration !== null
+                  ? `Auto-matched to uploaded video length (${detectedVideoDuration}s). Edit anytime to trim or loop.`
+                  : 'For videos, defaults automatically to the uploaded file length once chosen.'}
+            </p>
           </div>
 
           {formError && <p className="rounded-lg bg-rose-500/10 p-2.5 text-xs text-rose-300">{formError}</p>}
@@ -333,7 +381,7 @@ export function MediaLibraryPage() {
               />
             </div>
             <div>
-              <label className="text-xs font-medium text-slate-300">Duration (seconds)</label>
+              <label className="text-xs font-medium text-slate-300">Playing Duration (seconds)</label>
               <input
                 type="number"
                 min={3}
@@ -342,6 +390,9 @@ export function MediaLibraryPage() {
                 onChange={(e) => setEditItem({ ...editItem, durationSeconds: Number(e.target.value) })}
                 className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
               />
+              <p className="mt-1 text-[11px] text-slate-500">
+                Set shorter than video length to advance early, or longer to loop until time completes.
+              </p>
             </div>
             <label className="flex items-center gap-2 text-sm text-slate-300">
               <input

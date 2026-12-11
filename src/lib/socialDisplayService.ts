@@ -242,6 +242,14 @@ export async function updateMedia(
     .eq('id', id)
     .eq('business_id', businessId)
   if (error) throw new Error(error.message)
+
+  const { data: links } = await supabase
+    .from('playlist_items')
+    .select('playlist_id')
+    .eq('media_item_id', id)
+
+  const playlistIds = Array.from(new Set((links ?? []).map((l) => l.playlist_id)))
+  await Promise.all(playlistIds.map((pid) => notifyDisplaysUsingPlaylist(pid)))
 }
 
 export async function deleteMedia(businessId: string, userId: string, item: MediaItem): Promise<void> {

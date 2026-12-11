@@ -17,6 +17,7 @@ import {
   recordDisplayTelemetry
 } from '../../lib/socialDisplayService'
 import { supabase } from '../../lib/supabase'
+import { resolveVideoPlaybackBehavior } from '../../lib/validation'
 import type { PlaybackItemManifest, PlaybackManifest } from '../../types/api'
 
 const tokenStorageKey = (code: string) => `sd_device_token_${code.toUpperCase()}`
@@ -59,10 +60,14 @@ export function DisplayPlayerPage() {
   const [realtimeConnected, setRealtimeConnected] = useState(false)
   const [manifestError, setManifestError] = useState<string | null>(null)
   const [hudVisible, setHudVisible] = useState(false)
+  const [naturalVideoDuration, setNaturalVideoDuration] = useState<number | null>(null)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const lastPlayedKeyRef = useRef<string>('')
+  const slotElapsedMsRef = useRef(0)
+  const playStartedAtRef = useRef<number | null>(null)
+  const timerSlotKeyRef = useRef<string>('')
   const playedDeltaRef = useRef(0)
   const errorDeltaRef = useRef(0)
   const consecutiveErrorsRef = useRef(0)
@@ -242,20 +247,54 @@ export function DisplayPlayerPage() {
     setTransitionKey((k) => k + 1)
   }, [items.length, manifest?.loopEnabled])
 
-  // Duration timer
+  // Duration & customization timer (natural video length by default, or exact cut-off / loop duration)
   useEffect(() => {
-    if (!activated || paused || !currentItem) return
+    if (!activated || !currentItem) return
 
-    if (currentItem.mediaType === 'Video') {
-      const maxMs = Math.max(currentItem.durationSeconds, 120) * 1000
-      const guard = window.setTimeout(advanceNext, maxMs)
-      return () => window.clearTimeout(guard)
+    const slotKey = `${currentItem.playlistItemId}-${transitionKey}`
+    if (timerSlotKeyRef.current !== slotKey) {
+      timerSlotKeyRef.current = slotKey
+      slotElapsedMsRef.current = 0
+      playStartedAtRef.current = null
     }
 
-    const ms = Math.max(currentItem.durationSeconds, 3) * 1000
-    const timer = window.setTimeout(advanceNext, ms)
-    return () => window.clearTimeout(timer)
-  }, [activated, paused, currentItem, transitionKey, advanceNext])
+    if (paused) return
+
+    playStartedAtRef.current = Date.now()
+
+    if (currentItem.mediaType === 'Video') {
+      const { mode, targetSeconds } = resolveVideoPlaybackBehavior(
+        currentItem.durationSeconds,
+        naturalVideoDuration
+      )
+
+      const remainingMs = Math.max(250, targetSeconds * 1000 - slotElapsedMsRef.current)
+      const waitMs =
+        mode === 'natural'
+          ? Math.max(targetSeconds, Math.ceil(naturalVideoDuration ?? targetSeconds)) * 1000 + 8000
+          : remainingMs
+
+      const timer = window.setTimeout(advanceNext, waitMs)
+      return () => {
+        if (playStartedAtRef.current !== null) {
+          slotElapsedMsRef.current += Date.now() - playStartedAtRef.current
+          playStartedAtRef.current = null
+        }
+        window.clearTimeout(timer)
+      }
+    }
+
+    const ms = Math.max(3, Math.round(currentItem.durationSeconds || 10)) * 1000
+    const remainingMs = Math.max(250, ms - slotElapsedMsRef.current)
+    const timer = window.setTimeout(advanceNext, remainingMs)
+    return () => {
+      if (playStartedAtRef.current !== null) {
+        slotElapsedMsRef.current += Date.now() - playStartedAtRef.current
+        playStartedAtRef.current = null
+      }
+      window.clearTimeout(timer)
+    }
+  }, [activated, paused, currentItem, transitionKey, naturalVideoDuration, advanceNext])
 
   // Persistent <video> element reuse (preserves iOS/iPadOS gesture unlock across Reels)
   useEffect(() => {
@@ -265,6 +304,7 @@ export function DisplayPlayerPage() {
     const isVideoItem = activated && currentItem?.mediaType === 'Video' && Boolean(currentItem.mediaUrl)
     if (!isVideoItem) {
       lastPlayedKeyRef.current = ''
+      setNaturalVideoDuration(null)
       video.pause()
       return
     }
@@ -275,10 +315,14 @@ export function DisplayPlayerPage() {
     lastPlayedKeyRef.current = playKey
 
     if (video.getAttribute('data-active-src') !== targetUrl) {
+      setNaturalVideoDuration(null)
       video.setAttribute('data-active-src', targetUrl)
       video.src = targetUrl
       video.load()
     } else if (isNewSlot) {
+      if (Number.isFinite(video.duration) && video.duration > 0) {
+        setNaturalVideoDuration(video.duration)
+      }
       video.currentTime = 0
     }
 
@@ -390,13 +434,45 @@ export function DisplayPlayerPage() {
     hudTimerRef.current = window.setTimeout(() => setHudVisible(false), 3500)
   }
 
+  const handleVideoEnded = () => {
+    if (!activated || !currentItem || currentItem.mediaType !== 'Video') return
+
+    const liveDuration =
+      videoRef.current && Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0
+        ? videoRef.current.duration
+        : naturalVideoDuration
+
+    const { mode, targetSeconds } = resolveVideoPlaybackBehavior(
+      currentItem.durationSeconds,
+      liveDuration
+    )
+
+    const elapsedMs =
+      slotElapsedMsRef.current +
+      (playStartedAtRef.current !== null ? Date.now() - playStartedAtRef.current : 0)
+
+    if (mode === 'loop_until_duration' && elapsedMs < targetSeconds * 1000 - 400 && videoRef.current) {
+      videoRef.current.currentTime = 0
+      void videoRef.current.play().catch(() => {})
+      return
+    }
+
+    advanceNext()
+  }
+
   const persistentVideoElement = (
     <video
       ref={videoRef}
       playsInline
       preload="auto"
       muted={muted}
-      onEnded={advanceNext}
+      onLoadedMetadata={(e) => {
+        const dur = e.currentTarget.duration
+        if (Number.isFinite(dur) && dur > 0) {
+          setNaturalVideoDuration(dur)
+        }
+      }}
+      onEnded={handleVideoEnded}
       onError={() => {
         if (activated && currentItem?.mediaType === 'Video') {
           handleMediaError()
