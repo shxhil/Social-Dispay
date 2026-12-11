@@ -6,6 +6,20 @@ export type TransitionEffect = 'Cut' | 'Fade' | 'Slide'
 export type DisplayOrientation = 'Landscape' | 'Portrait'
 export type AudioMode = 'Muted' | 'UnmutedAfterActivation'
 export type DisplayStatus = 'PendingPairing' | 'Online' | 'Offline' | 'Suspended'
+export type AccountApprovalStatus = 'pending' | 'approved' | 'rejected'
+
+export interface AccountApprovalInfo {
+  userId: string
+  username: string
+  businessName: string
+  status: AccountApprovalStatus
+  emailDeliveryStatus: string
+  emailDeliveryError?: string | null
+  requestedAt: string
+  lastNotifiedAt?: string | null
+  decidedAt?: string | null
+  decidedBy?: string | null
+}
 
 export interface UserBusinessSummary {
   businessId: string
@@ -20,6 +34,7 @@ export interface AuthSessionState {
   fullName: string
   activeBusinessId: string
   activeRole: TenantRole
+  isPlatformAdmin?: boolean
   businesses: UserBusinessSummary[]
 }
 

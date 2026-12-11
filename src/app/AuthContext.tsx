@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
+import { fetchOwnApprovalRecord } from '../lib/approvalService'
 import {
   isSupabaseConfigured,
   SUPABASE_ANON_KEY,
@@ -11,17 +12,24 @@ import {
   resolveAuthEmail,
   validateUsername
 } from '../lib/validation'
-import type { AuthSessionState, TenantRole, UserBusinessSummary } from '../types/api'
+import type {
+  AccountApprovalInfo,
+  AuthSessionState,
+  TenantRole,
+  UserBusinessSummary
+} from '../types/api'
 
 interface AuthContextValue {
   session: AuthSessionState | null
+  approval: AccountApprovalInfo | null
   loading: boolean
   isAuthenticated: boolean
   login: (username: string, password: string) => Promise<void>
-  register: (payload: { username: string; password: string }) => Promise<void>
+  register: (payload: { username: string; password: string }) => Promise<{ emailSent: boolean }>
   switchBusiness: (businessId: string) => void
   logout: () => Promise<void>
   refreshBusinesses: () => Promise<void>
+  refreshApprovalStatus: () => Promise<AccountApprovalInfo | null>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -42,7 +50,6 @@ async function loadMembershipsForUser(user: User): Promise<UserBusinessSummary[]
     businesses: { id: string; name: string; slug: string } | { id: string; name: string; slug: string }[] | null
   }>
 
-  // If user registered while email confirmation was enabled, auto-create workspace on first login
   if (rows.length === 0 && user.user_metadata?.pending_business_name) {
     const { error: rpcError } = await supabase.rpc('register_workspace', {
       p_business_name: String(user.user_metadata.pending_business_name),
@@ -76,21 +83,44 @@ async function loadMembershipsForUser(user: User): Promise<UserBusinessSummary[]
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<AuthSessionState | null>(null)
+  const [approval, setApproval] = useState<AccountApprovalInfo | null>(null)
   const [loading, setLoading] = useState(true)
 
-  const syncUser = useCallback(async (user: User | null) => {
+  const syncUser = useCallback(async (user: User | null): Promise<AccountApprovalInfo | null> => {
     if (!user) {
       setSession(null)
+      setApproval(null)
       setLoading(false)
-      return
+      return null
     }
 
     try {
+      const approvalRecord = await fetchOwnApprovalRecord(user.id)
+      const fallbackUsername =
+        typeof user.user_metadata?.username === 'string'
+          ? user.user_metadata.username
+          : formatDisplayIdentifier(user.email ?? '', user.user_metadata).replace(/^@/, '')
+
+      const effectiveApproval: AccountApprovalInfo = approvalRecord ?? {
+        userId: user.id,
+        username: fallbackUsername,
+        businessName: fallbackUsername,
+        status: 'pending',
+        emailDeliveryStatus: 'not_configured',
+        requestedAt: user.created_at
+      }
+
+      setApproval(effectiveApproval)
+
+      if (effectiveApproval.status !== 'approved') {
+        setSession(null)
+        return effectiveApproval
+      }
+
       const businesses = await loadMembershipsForUser(user)
       if (businesses.length === 0) {
         setSession(null)
-        setLoading(false)
-        return
+        return effectiveApproval
       }
 
       const preferred = localStorage.getItem(ACTIVE_BUSINESS_KEY)
@@ -100,13 +130,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession({
         userId: user.id,
         email: formatDisplayIdentifier(user.email ?? '', user.user_metadata),
-        fullName: (user.user_metadata?.full_name as string) || formatDisplayIdentifier(user.email ?? '', user.user_metadata) || 'Owner',
+        fullName:
+          (user.user_metadata?.full_name as string) ||
+          formatDisplayIdentifier(user.email ?? '', user.user_metadata) ||
+          'Owner',
         activeBusinessId: active.businessId,
         activeRole: active.role,
+        isPlatformAdmin: user.app_metadata?.is_platform_admin === true,
         businesses
       })
+      return effectiveApproval
     } catch {
       setSession(null)
+      return null
     } finally {
       setLoading(false)
     }
@@ -171,12 +207,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
     })
 
-    const body = (await res.json().catch(() => ({}))) as { error?: string }
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string
+      emailSent?: boolean
+    }
     if (!res.ok) {
       throw new Error(body.error || 'Could not create account.')
     }
 
     await login(payload.username, payload.password)
+    return { emailSent: Boolean(body.emailSent) }
   }
 
   const switchBusiness = (businessId: string) => {
@@ -195,6 +235,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await supabase.auth.signOut()
     localStorage.removeItem(ACTIVE_BUSINESS_KEY)
     setSession(null)
+    setApproval(null)
   }
 
   const refreshBusinesses = async () => {
@@ -202,17 +243,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await syncUser(data.user ?? null)
   }
 
+  const refreshApprovalStatus = async () => {
+    await supabase.auth.refreshSession().catch(() => null)
+    const { data } = await supabase.auth.getUser()
+    return await syncUser(data.user ?? null)
+  }
+
   return (
     <AuthContext.Provider
       value={{
         session,
+        approval,
         loading,
-        isAuthenticated: Boolean(session),
+        isAuthenticated: Boolean(session && approval?.status === 'approved'),
         login,
         register,
         switchBusiness,
         logout,
-        refreshBusinesses
+        refreshBusinesses,
+        refreshApprovalStatus
       }}
     >
       {children}

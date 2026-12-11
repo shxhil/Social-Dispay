@@ -1,44 +1,21 @@
-import { createClient } from 'npm:@supabase/supabase-js@2'
-
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS'
-}
+import {
+  ADMIN_APPROVAL_EMAIL,
+  CORS_HEADERS,
+  createAdminClient,
+  createTokenPair,
+  jsonResponse,
+  sendApprovalRequestEmail
+} from '../_shared/approval.ts'
 
 const USERNAME_REGEX = /^[a-z0-9][a-z0-9._-]{2,31}$/
 
-function jsonResponse(body: Record<string, unknown>, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      ...CORS_HEADERS,
-      'Content-Type': 'application/json'
-    }
-  })
-}
-
-function resolveServiceKey(): string {
-  const secretKeysRaw = Deno.env.get('SUPABASE_SECRET_KEYS')
-  if (secretKeysRaw) {
-    try {
-      const parsed = JSON.parse(secretKeysRaw) as Record<string, string>
-      if (parsed.default) return parsed.default
-      const first = Object.values(parsed)[0]
-      if (first) return first
-    } catch {
-      // Fall back to legacy SUPABASE_SERVICE_ROLE_KEY
-    }
-  }
-  return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-}
-
 function buildSlug(name: string): string {
-  const base = name
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '') || 'business'
+  const base =
+    name
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'business'
   const suffix = crypto.randomUUID().replace(/-/g, '').slice(0, 5)
   return `${base}-${suffix}`
 }
@@ -72,15 +49,10 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: 'Password must be between 6 and 128 characters.' }, 400)
     }
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
-    const serviceKey = resolveServiceKey()
-    if (!supabaseUrl || !serviceKey) {
+    const supabaseAdmin = createAdminClient()
+    if (!supabaseAdmin) {
       return jsonResponse({ error: 'Server authentication environment is not configured.' }, 500)
     }
-
-    const supabaseAdmin = createClient(supabaseUrl, serviceKey, {
-      auth: { autoRefreshToken: false, persistSession: false }
-    })
 
     const internalEmail = `u.${normalizedUsername}@users.socialdisplay.app`
 
@@ -88,6 +60,9 @@ Deno.serve(async (req: Request) => {
       email: internalEmail,
       password,
       email_confirm: true,
+      app_metadata: {
+        approval_status: 'pending'
+      },
       user_metadata: {
         username: normalizedUsername,
         full_name: rawUsername,
@@ -114,6 +89,7 @@ Deno.serve(async (req: Request) => {
         .insert({
           name: rawUsername,
           slug: buildSlug(rawUsername),
+          primary_color: '#823FD1',
           timezone: 'UTC'
         })
         .select('id')
@@ -125,7 +101,7 @@ Deno.serve(async (req: Request) => {
         business_id: business.id,
         user_id: userId,
         role: 'Owner',
-        is_active: true
+        is_active: false
       })
       if (memberErr) throw new Error(memberErr.message)
 
@@ -136,15 +112,56 @@ Deno.serve(async (req: Request) => {
       })
       if (playlistErr) throw new Error(playlistErr.message)
 
+      const { rawToken, tokenHash } = await createTokenPair()
+      const requestedAtIso = new Date().toISOString()
+
+      const { error: approvalErr } = await supabaseAdmin.from('account_approvals').insert({
+        user_id: userId,
+        username: normalizedUsername,
+        business_name: rawUsername,
+        status: 'pending',
+        decision_token_hash: tokenHash,
+        email_delivery_status: 'pending_dispatch',
+        requested_at: requestedAtIso,
+        last_notified_at: requestedAtIso
+      })
+      if (approvalErr) throw new Error(approvalErr.message)
+
+      const emailResult = await sendApprovalRequestEmail({
+        username: normalizedUsername,
+        businessName: rawUsername,
+        userId,
+        requestedAtIso,
+        decisionToken: rawToken
+      })
+
+      await supabaseAdmin
+        .from('account_approvals')
+        .update({
+          email_delivery_status: emailResult.status,
+          email_delivery_error: emailResult.error
+        })
+        .eq('user_id', userId)
+
       await supabaseAdmin.from('audit_logs').insert({
         business_id: business.id,
         actor_user_id: userId,
-        action: 'BusinessCreated',
-        entity_type: 'Business',
-        summary: `Registered account '${normalizedUsername}'`
+        action: 'ApprovalRequested',
+        entity_type: 'Account',
+        summary: `Registered '@${normalizedUsername}' awaiting approval from ${ADMIN_APPROVAL_EMAIL}`
       })
 
-      return jsonResponse({ ok: true, username: normalizedUsername, email: internalEmail }, 201)
+      return jsonResponse(
+        {
+          ok: true,
+          username: normalizedUsername,
+          approvalStatus: 'pending',
+          emailSent: emailResult.sent,
+          emailDeliveryStatus: emailResult.status,
+          adminEmail: ADMIN_APPROVAL_EMAIL
+        },
+        201
+      )
     } catch (workspaceErr) {
       await supabaseAdmin.auth.admin.deleteUser(userId)
       return jsonResponse(

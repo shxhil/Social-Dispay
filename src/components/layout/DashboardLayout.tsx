@@ -12,6 +12,7 @@ import {
   Menu,
   MonitorPlay,
   Settings,
+  ShieldCheck,
   Tv,
   X
 } from 'lucide-react'
@@ -31,6 +32,10 @@ export function DashboardLayout() {
   const { session, switchBusiness, logout } = useAuth()
   const navigate = useNavigate()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+
+  const navItems = session?.isPlatformAdmin
+    ? [...NAV_ITEMS, { to: '/app/approvals', label: 'Approvals', icon: ShieldCheck }]
+    : NAV_ITEMS
 
   const handleLogout = async () => {
     await logout()
@@ -74,7 +79,7 @@ export function DashboardLayout() {
         </div>
 
         <nav className="flex-1 space-y-1 p-3">
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+          {navItems.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}

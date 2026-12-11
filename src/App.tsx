@@ -3,7 +3,13 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from './app/AuthContext'
 import { DashboardLayout } from './components/layout/DashboardLayout'
-import { LoginPage, RegisterPage } from './features/auth/AuthPages'
+import { ApprovalsAdminPage } from './features/auth/ApprovalsAdminPage'
+import {
+  ApprovalActionPage,
+  LoginPage,
+  PendingApprovalPage,
+  RegisterPage
+} from './features/auth/AuthPages'
 import { OverviewPage } from './features/overview/OverviewPage'
 import { MediaLibraryPage } from './features/media/MediaLibraryPage'
 import { PlaylistsPage } from './features/playlists/PlaylistsPage'
@@ -23,13 +29,16 @@ const queryClient = new QueryClient({
 })
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, loading } = useAuth()
+  const { isAuthenticated, approval, loading } = useAuth()
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-400">
         Loading workspace...
       </div>
     )
+  }
+  if (approval && approval.status !== 'approved') {
+    return <Navigate to="/pending-approval" replace />
   }
   return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />
 }
@@ -42,6 +51,8 @@ export function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/pending-approval" element={<PendingApprovalPage />} />
+            <Route path="/approval-action" element={<ApprovalActionPage />} />
 
             {/* Dedicated Standalone Display Player Route */}
             <Route path="/display/:deviceCode" element={<DisplayPlayerPage />} />
@@ -62,6 +73,7 @@ export function App() {
               <Route path="displays" element={<DisplaysPage />} />
               <Route path="social" element={<SocialAccountsPage />} />
               <Route path="analytics" element={<AnalyticsPage />} />
+              <Route path="approvals" element={<ApprovalsAdminPage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
 
