@@ -38,7 +38,7 @@ export function OverviewPage() {
   if (error || !data) {
     return (
       <Card className="p-6 text-sm text-rose-300">
-        Unable to load dashboard metrics. Verify your Supabase schema and environment variables.
+        Unable to load dashboard metrics right now. Please refresh and try again.
       </Card>
     )
   }
@@ -95,7 +95,7 @@ export function OverviewPage() {
           </div>
           <p className="mt-3 text-3xl font-bold text-white">{data.totalMediaItems}</p>
           <p className="mt-3 text-xs text-slate-400">
-            Stored on Supabase Storage
+            Ready for your screens
           </p>
         </Card>
 
@@ -120,7 +120,7 @@ export function OverviewPage() {
             <div className="h-full rounded-full bg-gold-metallic" style={{ width: `${storagePercent}%` }} />
           </div>
           <p className="mt-1.5 text-[11px] text-slate-500">
-            {storagePercent}% of {data.storageQuotaMb} MB free plan quota
+            {storagePercent}% of {data.storageQuotaMb} MB storage used
           </p>
         </Card>
       </div>
@@ -138,7 +138,7 @@ export function OverviewPage() {
                 <Upload className="h-4 w-4 text-gold-400" />
                 Upload Video or Poster
               </span>
-              <span className="text-xs text-slate-500">MP4 / PNG</span>
+              <span className="text-xs text-slate-500">Video / Image</span>
             </Link>
             <Link
               to="/app/playlists"
@@ -158,7 +158,7 @@ export function OverviewPage() {
                 <Instagram className="h-4 w-4 text-pink-400" />
                 Instagram Info & Rules
               </span>
-              <span className="text-xs text-slate-500">Meta API</span>
+              <span className="text-xs text-slate-500">Guide</span>
             </Link>
           </div>
         </Card>

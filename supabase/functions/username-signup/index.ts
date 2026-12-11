@@ -1,5 +1,4 @@
 import {
-  ADMIN_APPROVAL_EMAIL,
   CORS_HEADERS,
   createAdminClient,
   createTokenPair,
@@ -148,7 +147,7 @@ Deno.serve(async (req: Request) => {
         actor_user_id: userId,
         action: 'ApprovalRequested',
         entity_type: 'Account',
-        summary: `Registered '@${normalizedUsername}' awaiting approval from ${ADMIN_APPROVAL_EMAIL}`
+        summary: `Registered '@${normalizedUsername}' awaiting administrator approval`
       })
 
       return jsonResponse(
@@ -157,8 +156,7 @@ Deno.serve(async (req: Request) => {
           username: normalizedUsername,
           approvalStatus: 'pending',
           emailSent: emailResult.sent,
-          emailDeliveryStatus: emailResult.status,
-          adminEmail: ADMIN_APPROVAL_EMAIL
+          emailDeliveryStatus: emailResult.status
         },
         201
       )

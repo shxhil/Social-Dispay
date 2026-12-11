@@ -130,7 +130,7 @@ begin
     where user_id = v_uid
       and status = 'approved'
   ) then
-    raise exception 'Account approval from kamohamedshahil@gmail.com is required before creating workspaces';
+    raise exception 'Administrator approval is required before creating workspaces';
   end if;
 
   v_slug := regexp_replace(lower(trim(p_business_name)), '[^a-z0-9]+', '-', 'g');

@@ -14,7 +14,6 @@ import {
 import { useAuth } from '../../app/AuthContext'
 import { Badge, Button, Card } from '../../components/ui/UiPrimitives'
 import {
-  ADMIN_APPROVAL_EMAIL,
   decideApprovalToken,
   inspectApprovalToken,
   resendApprovalNotification,
@@ -22,11 +21,11 @@ import {
 } from '../../lib/approvalService'
 import { isSupabaseConfigured } from '../../lib/supabase'
 
-function SetupWarning() {
+function ServiceNotice() {
   if (isSupabaseConfigured) return null
   return (
     <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-      Missing <code>VITE_SUPABASE_URL</code> or <code>VITE_SUPABASE_ANON_KEY</code>. Add both in Vercel Environment Variables (or local <code>.env</code>).
+      Sign-in service is temporarily unavailable. Please try again shortly.
     </div>
   )
 }
@@ -67,7 +66,7 @@ export function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-transparent p-4">
       <Card className="w-full max-w-md p-8">
-        <SetupWarning />
+        <ServiceNotice />
         <div className="mb-6 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold-metallic text-[#150724] shadow-md shadow-gold-950/60">
             <MonitorPlay className="h-5 w-5" />
@@ -158,7 +157,7 @@ export function RegisterPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-transparent p-4">
       <Card className="w-full max-w-md p-8">
-        <SetupWarning />
+        <ServiceNotice />
         <div className="mb-6 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold-metallic text-[#150724] shadow-md shadow-gold-950/60">
             <MonitorPlay className="h-5 w-5" />
@@ -170,8 +169,7 @@ export function RegisterPage() {
         </div>
 
         <div className="mb-5 rounded-xl border border-gold-400/25 bg-amethyst-950/60 p-3 text-xs leading-relaxed text-slate-300">
-          New registrations require approval from{' '}
-          <span className="font-semibold text-gold-300">{ADMIN_APPROVAL_EMAIL}</span> before dashboard access is unlocked.
+          New accounts require <span className="font-semibold text-gold-300">administrator approval</span> before dashboard access is enabled.
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -254,7 +252,7 @@ export function PendingApprovalPage() {
       } else if (latest?.status === 'rejected') {
         setFeedback('Your registration request was declined by the administrator.')
       } else {
-        setFeedback('Still awaiting approval from ' + ADMIN_APPROVAL_EMAIL + '.')
+        setFeedback('Your account is still awaiting administrator approval.')
       }
     } catch (err) {
       setError((err as Error).message || 'Could not check status.')
@@ -269,14 +267,11 @@ export function PendingApprovalPage() {
     setResending(true)
     try {
       const res = await resendApprovalNotification()
-      if (res.emailSent) {
-        setFeedback(`Approval request email sent to ${res.adminEmail}.`)
-      } else {
-        setFeedback(
-          res.emailError ||
-            `Approval record is active, but automated email delivery is not configured yet.`
-        )
-      }
+      setFeedback(
+        res.emailSent
+          ? 'A fresh approval request has been sent to the administrator.'
+          : 'Your approval request is queued for administrator review.'
+      )
       await refreshApprovalStatus()
     } catch (err) {
       setError((err as Error).message || 'Could not resend notification.')
@@ -295,7 +290,7 @@ export function PendingApprovalPage() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-white">
-                {isRejected ? 'Account Request Declined' : 'Awaiting Admin Approval'}
+                {isRejected ? 'Account Request Declined' : 'Awaiting Approval'}
               </h1>
               <p className="text-xs text-slate-400">Account: @{approval?.username}</p>
             </div>
@@ -307,8 +302,8 @@ export function PendingApprovalPage() {
 
         <p className="text-sm leading-relaxed text-slate-300">
           {isRejected
-            ? `Access to Social Display was declined by ${ADMIN_APPROVAL_EMAIL}. Please contact the administrator if you believe this was in error.`
-            : `Your account is created and locked until ${ADMIN_APPROVAL_EMAIL} approves your request. Once approved, click Check Status below or sign back in to enter your dashboard.`}
+            ? 'Access to Social Display was declined by an administrator. Please contact support if you believe this was in error.'
+            : 'Your account has been created and is waiting for administrator approval. Once approved, click Check Status below or sign back in to continue.'}
         </p>
 
         {!isRejected && (
@@ -317,17 +312,10 @@ export function PendingApprovalPage() {
               <MailCheck className="h-4 w-4 shrink-0" />
               <span>
                 {approval?.emailDeliveryStatus === 'sent'
-                  ? `Approval notification sent to ${ADMIN_APPROVAL_EMAIL}`
-                  : approval?.emailDeliveryStatus === 'not_configured'
-                    ? 'Awaiting email delivery configuration (RESEND_API_KEY)'
-                    : approval?.emailDeliveryStatus === 'failed'
-                      ? 'Automatic email notification could not be delivered'
-                      : `Pending review by ${ADMIN_APPROVAL_EMAIL}`}
+                  ? 'Approval notification sent to the administrator'
+                  : 'Your request is queued for administrator review'}
               </span>
             </div>
-            {approval?.emailDeliveryError && (
-              <p className="mt-1.5 text-[11px] text-slate-400">{approval.emailDeliveryError}</p>
-            )}
           </div>
         )}
 
@@ -348,7 +336,7 @@ export function PendingApprovalPage() {
             <>
               <Button onClick={() => void handleCheck()} disabled={checking} className="flex-1">
                 <RefreshCw className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`} />
-                {checking ? 'Checking...' : 'Check Approval Status'}
+                {checking ? 'Checking...' : 'Check Status'}
               </Button>
               <Button
                 variant="secondary"
@@ -389,7 +377,7 @@ export function ApprovalActionPage() {
 
   useEffect(() => {
     if (!token) {
-      setError('Missing approval token in link.')
+      setError('This approval link is incomplete.')
       setLoading(false)
       return
     }
@@ -423,7 +411,7 @@ export function ApprovalActionPage() {
       const res = await decideApprovalToken(token, decision)
       setDoneStatus(res.status === 'rejected' ? 'rejected' : 'approved')
     } catch (err) {
-      setError((err as Error).message || 'Failed to record approval decision.')
+      setError((err as Error).message || 'Failed to save decision.')
     } finally {
       setSubmitting(null)
     }
@@ -437,14 +425,14 @@ export function ApprovalActionPage() {
             <MonitorPlay className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-white">Admin Account Approval</h1>
-            <p className="text-xs text-slate-400">Authorized Reviewer: {ADMIN_APPROVAL_EMAIL}</p>
+            <h1 className="text-xl font-bold text-white">Account Access Review</h1>
+            <p className="text-xs text-slate-400">Administrator Approval</p>
           </div>
         </div>
 
         {loading && (
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-6 text-center text-sm text-slate-300">
-            Verifying approval link...
+            Loading request details...
           </div>
         )}
 

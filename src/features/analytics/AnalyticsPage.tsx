@@ -26,7 +26,7 @@ export function AnalyticsPage() {
       <div>
         <h1 className="text-2xl font-bold text-white">Playback Analytics</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Proof-of-play telemetry and screen health metrics across your locations.
+          Playback summary and live screen status across your locations.
         </p>
       </div>
 
@@ -43,18 +43,18 @@ export function AnalyticsPage() {
 
         <Card className="p-6">
           <div className="flex items-center justify-between text-xs uppercase tracking-wider text-slate-400">
-            <span>Active Fleet Online</span>
+            <span>Screens Online</span>
             <MonitorCheck className="h-4 w-4 text-emerald-400" />
           </div>
           <p className="mt-3 text-3xl font-bold text-white">{uptimeRate}%</p>
           <p className="mt-1 text-xs text-slate-500">
-            {data.onlineDisplays} of {data.totalDisplays} screens reporting heartbeat
+            {data.onlineDisplays} of {data.totalDisplays} screens connected
           </p>
         </Card>
 
         <Card className="p-6">
           <div className="flex items-center justify-between text-xs uppercase tracking-wider text-slate-400">
-            <span>Audit Events Logged</span>
+            <span>Activity Events</span>
             <Activity className="h-4 w-4 text-sky-400" />
           </div>
           <p className="mt-3 text-3xl font-bold text-white">{data.recentActivities.length}</p>
@@ -62,7 +62,7 @@ export function AnalyticsPage() {
       </div>
 
       <Card className="p-6">
-        <h2 className="text-base font-semibold text-white">Audit Trail</h2>
+        <h2 className="text-base font-semibold text-white">Recent Activity</h2>
         <div className="mt-4 divide-y divide-slate-800/80">
           {data.recentActivities.map((a) => (
             <div key={a.id} className="flex items-center justify-between py-3 text-sm">

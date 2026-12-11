@@ -66,7 +66,7 @@ export function DashboardLayout() {
             <div>
               <span className="block text-sm font-bold tracking-tight text-white">Social Display</span>
               <span className="block text-[10px] font-semibold uppercase tracking-wider text-gold-300">
-                Signage Cloud
+                Digital Signage
               </span>
             </div>
           </div>
@@ -144,7 +144,7 @@ export function DashboardLayout() {
           <div className="flex items-center gap-3">
             <span className="hidden items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300 sm:inline-flex">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              Free Cloud Ready
+              System Online
             </span>
             <button
               onClick={() => navigate('/app/overview')}

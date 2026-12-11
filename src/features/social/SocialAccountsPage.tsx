@@ -21,7 +21,7 @@ export function SocialAccountsPage() {
         <div>
           <h1 className="text-2xl font-bold text-white">Social Accounts</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Official Meta API compatibility and policy-compliant content sourcing.
+            Connect eligible Instagram content or upload videos directly for smooth display playback.
           </p>
         </div>
         <Link to="/app/media">
@@ -36,12 +36,9 @@ export function SocialAccountsPage() {
         <div className="flex items-start gap-3">
           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-gold-400" />
           <div className="text-xs leading-relaxed text-slate-300">
-            <p className="font-semibold text-white">Official Meta Policy &amp; Serverless Mode</p>
+            <p className="font-semibold text-white">How Instagram &amp; Direct Playback Work</p>
             <p className="mt-1">
-              Meta prohibits scraping arbitrary public Instagram profiles. In this streamlined Vercel + Supabase architecture, you can upload exported <strong>MP4/WebM Reels</strong> and product images directly in <strong>Content Library</strong> for 100% full-screen native video + sound, or paste individual public Post (<code>/p/...</code>) and Reel (<code>/reel/...</code>) links via <strong>Add Instagram Link</strong>.
-            </p>
-            <p className="mt-2 text-slate-400">
-              <em>Future expansion:</em> Full OAuth sync for Business/Creator Instagram accounts can be added as a Supabase Edge Function / Vercel Serverless endpoint once a Meta Developer App is registered.
+              Instagram does not allow automated collection of arbitrary profiles. For uninterrupted full-screen video playback with sound, upload your exported Reels and posters directly in <strong>Content Library</strong>, or paste individual Instagram post and Reel links using <strong>Add Instagram Link</strong>.
             </p>
           </div>
         </div>

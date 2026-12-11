@@ -208,7 +208,7 @@ export function DisplaysPage() {
                             : 'slate'
                       }
                     >
-                      {d.status}
+                      {d.status === 'PendingPairing' ? 'Waiting to Connect' : d.status}
                     </Badge>
                   </div>
                   <p className="mt-1 text-xs text-slate-400">

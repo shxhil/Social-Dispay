@@ -1,5 +1,4 @@
 import {
-  ADMIN_APPROVAL_EMAIL,
   CORS_HEADERS,
   createAdminClient,
   createTokenPair,
@@ -147,8 +146,7 @@ Deno.serve(async (req: Request) => {
         status: row.status,
         requestedAt: row.requested_at,
         decidedAt: row.decided_at,
-        decidedBy: row.decided_by,
-        adminEmail: ADMIN_APPROVAL_EMAIL
+        decidedBy: row.decided_by
       })
     }
 
@@ -181,7 +179,7 @@ Deno.serve(async (req: Request) => {
         supabaseAdmin,
         row as ApprovalRow,
         decision,
-        ADMIN_APPROVAL_EMAIL
+        'Administrator'
       )
       return jsonResponse({ ok: true, ...result })
     }
@@ -247,9 +245,7 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({
         ok: true,
         emailSent: emailResult.sent,
-        emailDeliveryStatus: emailResult.status,
-        emailError: emailResult.error,
-        adminEmail: ADMIN_APPROVAL_EMAIL
+        emailDeliveryStatus: emailResult.status
       })
     }
 
@@ -277,7 +273,7 @@ Deno.serve(async (req: Request) => {
           return jsonResponse({ error: error.message }, 500)
         }
 
-        return jsonResponse({ items: items ?? [], adminEmail: ADMIN_APPROVAL_EMAIL })
+        return jsonResponse({ items: items ?? [] })
       }
 
       const targetUserId = (body.targetUserId ?? '').trim()
@@ -298,7 +294,7 @@ Deno.serve(async (req: Request) => {
 
       const adminLabel =
         (typeof caller.user_metadata?.username === 'string' && caller.user_metadata.username) ||
-        ADMIN_APPROVAL_EMAIL
+        'Administrator'
 
       const result = await applyApprovalDecision(
         supabaseAdmin,

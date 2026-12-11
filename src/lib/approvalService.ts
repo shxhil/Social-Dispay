@@ -1,8 +1,6 @@
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from './supabase'
 import type { AccountApprovalInfo, AccountApprovalStatus } from '../types/api'
 
-export const ADMIN_APPROVAL_EMAIL = 'kamohamedshahil@gmail.com'
-
 interface ApprovalRowDb {
   user_id: string
   username: string
@@ -51,7 +49,7 @@ async function callApprovalEndpoint<T>(
 
   const payload = (await res.json().catch(() => ({}))) as T & { error?: string }
   if (!res.ok) {
-    throw new Error(payload.error || 'Approval service request failed.')
+    throw new Error(payload.error || 'Unable to process approval request.')
   }
   return payload
 }
@@ -77,7 +75,6 @@ export interface InspectedApprovalToken {
   requestedAt: string
   decidedAt?: string | null
   decidedBy?: string | null
-  adminEmail: string
 }
 
 export async function inspectApprovalToken(token: string): Promise<InspectedApprovalToken> {
@@ -111,8 +108,6 @@ export interface ResendApprovalResult {
   ok: boolean
   emailSent: boolean
   emailDeliveryStatus: string
-  emailError?: string | null
-  adminEmail: string
 }
 
 export async function resendApprovalNotification(): Promise<ResendApprovalResult> {
@@ -124,22 +119,18 @@ export async function resendApprovalNotification(): Promise<ResendApprovalResult
   return await callApprovalEndpoint<ResendApprovalResult>({ action: 'resend' }, token)
 }
 
-export async function fetchAdminApprovals(): Promise<{
-  items: AccountApprovalInfo[]
-  adminEmail: string
-}> {
+export async function fetchAdminApprovals(): Promise<{ items: AccountApprovalInfo[] }> {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
   if (!token) {
     throw new Error('Authentication required.')
   }
-  const res = await callApprovalEndpoint<{ items: ApprovalRowDb[]; adminEmail: string }>(
+  const res = await callApprovalEndpoint<{ items: ApprovalRowDb[] }>(
     { action: 'admin_list' },
     token
   )
   return {
-    items: (res.items ?? []).map(mapApprovalRow),
-    adminEmail: res.adminEmail
+    items: (res.items ?? []).map(mapApprovalRow)
   }
 }
 

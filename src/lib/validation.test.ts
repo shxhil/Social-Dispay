@@ -15,7 +15,7 @@ describe('validation & domain helpers', () => {
   it('rejects arbitrary Instagram profile URLs and accepts Reel/Post URLs', () => {
     const profile = inspectInstagramUrl('https://www.instagram.com/purple.beeeee/')
     expect(profile.isValid).toBe(false)
-    expect(profile.warningMessage).toContain('Profile URLs cannot be scraped')
+    expect(profile.warningMessage).toContain('individual Instagram Post')
 
     const reel = inspectInstagramUrl('https://www.instagram.com/reel/AbCdEf123/?igsh=xyz')
     expect(reel.isValid).toBe(true)

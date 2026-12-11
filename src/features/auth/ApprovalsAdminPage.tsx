@@ -3,11 +3,7 @@ import { CheckCircle2, RefreshCw, ShieldCheck, XCircle } from 'lucide-react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../../app/AuthContext'
 import { Badge, Button, Card, EmptyState, Skeleton } from '../../components/ui/UiPrimitives'
-import {
-  ADMIN_APPROVAL_EMAIL,
-  decideAccountAsAdmin,
-  fetchAdminApprovals
-} from '../../lib/approvalService'
+import { decideAccountAsAdmin, fetchAdminApprovals } from '../../lib/approvalService'
 
 export function ApprovalsAdminPage() {
   const { session } = useAuth()
@@ -39,7 +35,7 @@ export function ApprovalsAdminPage() {
         <div>
           <h1 className="text-2xl font-bold text-white">Account Approvals</h1>
           <p className="text-sm text-slate-400">
-            New accounts require explicit approval from {ADMIN_APPROVAL_EMAIL}.
+            Review and approve new workspace account requests.
           </p>
         </div>
         <Button variant="secondary" onClick={() => void query.refetch()}>
@@ -54,7 +50,7 @@ export function ApprovalsAdminPage() {
         <EmptyState
           icon={<ShieldCheck className="h-6 w-6" />}
           title="No signup requests yet"
-          description="Pending registration requests will appear here for review."
+          description="Pending account requests will appear here for review."
         />
       ) : (
         <div className="space-y-3">
@@ -79,10 +75,15 @@ export function ApprovalsAdminPage() {
                   Workspace: {item.businessName} • Requested{' '}
                   {new Date(item.requestedAt).toLocaleString()}
                 </p>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  Email alert status: {item.emailDeliveryStatus}
-                  {item.decidedBy ? ` • Decided by ${item.decidedBy}` : ''}
-                </p>
+                {(item.emailDeliveryStatus === 'sent' || item.decidedAt) && (
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {item.emailDeliveryStatus === 'sent' ? 'Email alert sent' : ''}
+                    {item.emailDeliveryStatus === 'sent' && item.decidedAt ? ' • ' : ''}
+                    {item.decidedAt
+                      ? `Updated ${new Date(item.decidedAt).toLocaleDateString()}`
+                      : ''}
+                  </p>
+                )}
               </div>
 
               {item.status === 'pending' && (

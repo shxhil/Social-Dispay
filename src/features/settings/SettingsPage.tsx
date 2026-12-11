@@ -79,7 +79,7 @@ export function SettingsPage() {
             )}
             <div>
               <h2 className="text-base font-semibold text-white">{form.name}</h2>
-              <p className="text-xs text-slate-400">Slug: {form.slug}</p>
+              <p className="text-xs text-slate-400">Workspace ID: {form.slug}</p>
             </div>
           </div>
           <label className="cursor-pointer rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-700">
@@ -194,9 +194,9 @@ export function SettingsPage() {
 
       <Card className="flex items-center justify-between p-6">
         <div>
-          <p className="text-sm font-semibold text-white">Subscription Plan</p>
+          <p className="text-sm font-semibold text-white">Account Plan</p>
           <p className="mt-1 text-xs text-slate-400">
-            Up to {form.maxDisplays} displays • {form.maxStorageMb} MB media storage (Free Tier)
+            Up to {form.maxDisplays} screens • {form.maxStorageMb} MB media storage
           </p>
         </div>
         <Badge tone="emerald">{form.planCode}</Badge>

@@ -35,9 +35,7 @@ export function validateUploadMetadata(file: { name: string; type: string; size:
 
   const maxBytes = spec.type === 'Image' ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES
   if (file.size <= 0 || file.size > maxBytes) {
-    throw new Error(
-      `File size must be between 1 byte and ${maxBytes / (1024 * 1024)} MB (Supabase free plan limit).`
-    )
+    throw new Error(`File size must be between 1 byte and ${maxBytes / (1024 * 1024)} MB.`)
   }
 
   return { ext, mediaType: spec.type }
@@ -131,7 +129,7 @@ export function inspectInstagramUrl(rawUrl: string): InstagramUrlInspection {
       shortCode: null,
       titleSuggestion: null,
       warningMessage:
-        'Profile URLs cannot be scraped under Meta policies. Enter an individual Post (/p/...) or Reel (/reel/...), or upload your video directly.'
+        'Please enter an individual Instagram Post (/p/...) or Reel (/reel/...) link, or upload your video directly.'
     }
   }
 
@@ -146,7 +144,7 @@ export function inspectInstagramUrl(rawUrl: string): InstagramUrlInspection {
     shortCode,
     titleSuggestion: isReel ? `Instagram Reel (${shortCode})` : `Instagram Post (${shortCode})`,
     warningMessage:
-      'Embed mode: Instagram controls iframe playback and audio. For full-screen native video with guaranteed sound, upload the MP4 directly.'
+      'Link preview mode: For full-screen continuous playback with guaranteed sound, upload your video directly.'
   }
 }
 

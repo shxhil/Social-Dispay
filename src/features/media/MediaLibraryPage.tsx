@@ -99,7 +99,7 @@ export function MediaLibraryPage() {
         <div>
           <h1 className="text-2xl font-bold text-white">Content Library</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Upload promotional MP4/WebM Reels and posters, or add individual Instagram post/Reel URLs.
+            Upload promotional videos and posters, or add individual Instagram post and Reel links.
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
@@ -322,7 +322,7 @@ export function MediaLibraryPage() {
           className="space-y-4"
         >
           <div className="rounded-xl border border-gold-400/25 bg-gold-400/10 p-3 text-xs text-gold-200">
-            Meta restricts cross-origin <code>/embed/</code> frames and disables unattended autoplay with sound. For hands-free, continuous ad loops without touching or scrolling, export and upload <strong>.mp4</strong> Reels directly via <strong>Upload Media</strong>.
+            Instagram links play inside an embedded preview and may require manual interaction for audio. For hands-free, continuous full-screen loops with sound, upload your video files directly via <strong>Upload Media</strong>.
           </div>
           <div>
             <label className="text-xs font-medium text-slate-300">Instagram Post / Reel URL</label>

@@ -110,7 +110,7 @@ export async function sendApprovalRequestEmail(params: {
     return {
       sent: false,
       status: 'not_configured',
-      error: 'RESEND_API_KEY secret is not configured in Supabase Edge Function secrets yet.'
+      error: null
     }
   }
 
@@ -151,7 +151,7 @@ export async function sendApprovalRequestEmail(params: {
           </a>
         </div>
         <p style="margin:18px 0 0;font-size:12px;color:#b8a5d1;">
-          For security against automated email scanners, clicking a button opens the confirmation screen on Social Display before applying changes.
+          Clicking a button opens the Social Display approval review screen to confirm your decision.
         </p>
       </div>
     </div>

@@ -175,7 +175,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (username: string, password: string) => {
     if (!isSupabaseConfigured) {
-      throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY configuration.')
+      throw new Error('Authentication service is temporarily unavailable.')
     }
     const resolvedEmail = resolveAuthEmail(username)
     const { data, error } = await supabase.auth.signInWithPassword({
@@ -194,7 +194,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const register = async (payload: { username: string; password: string }) => {
     if (!isSupabaseConfigured) {
-      throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY configuration.')
+      throw new Error('Authentication service is temporarily unavailable.')
     }
 
     validateUsername(payload.username)
