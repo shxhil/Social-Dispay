@@ -24,7 +24,7 @@ interface AuthContextValue {
   approval: AccountApprovalInfo | null
   loading: boolean
   isAuthenticated: boolean
-  login: (username: string, password: string) => Promise<void>
+  login: (username: string, password: string) => Promise<AccountApprovalInfo | null>
   register: (payload: { username: string; password: string }) => Promise<{ emailSent: boolean }>
   switchBusiness: (businessId: string) => void
   logout: () => Promise<void>
@@ -86,67 +86,73 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [approval, setApproval] = useState<AccountApprovalInfo | null>(null)
   const [loading, setLoading] = useState(true)
 
-  const syncUser = useCallback(async (user: User | null): Promise<AccountApprovalInfo | null> => {
-    if (!user) {
-      setSession(null)
-      setApproval(null)
-      setLoading(false)
-      return null
-    }
-
-    try {
-      const approvalRecord = await fetchOwnApprovalRecord(user.id)
-      const fallbackUsername =
-        typeof user.user_metadata?.username === 'string'
-          ? user.user_metadata.username
-          : formatDisplayIdentifier(user.email ?? '', user.user_metadata).replace(/^@/, '')
-
-      const effectiveApproval: AccountApprovalInfo = approvalRecord ?? {
-        userId: user.id,
-        username: fallbackUsername,
-        businessName: fallbackUsername,
-        status: 'pending',
-        emailDeliveryStatus: 'not_configured',
-        requestedAt: user.created_at
-      }
-
-      setApproval(effectiveApproval)
-
-      if (effectiveApproval.status !== 'approved') {
+  const syncUser = useCallback(
+    async (user: User | null, throwOnError = false): Promise<AccountApprovalInfo | null> => {
+      if (!user) {
         setSession(null)
-        return effectiveApproval
+        setApproval(null)
+        setLoading(false)
+        return null
       }
 
-      const businesses = await loadMembershipsForUser(user)
-      if (businesses.length === 0) {
+      try {
+        const approvalRecord = await fetchOwnApprovalRecord(user.id)
+        const fallbackUsername =
+          typeof user.user_metadata?.username === 'string'
+            ? user.user_metadata.username
+            : formatDisplayIdentifier(user.email ?? '', user.user_metadata).replace(/^@/, '')
+
+        const effectiveApproval: AccountApprovalInfo = approvalRecord ?? {
+          userId: user.id,
+          username: fallbackUsername,
+          businessName: fallbackUsername,
+          status: 'pending',
+          emailDeliveryStatus: 'not_configured',
+          requestedAt: user.created_at
+        }
+
+        setApproval(effectiveApproval)
+
+        if (effectiveApproval.status !== 'approved') {
+          setSession(null)
+          return effectiveApproval
+        }
+
+        const businesses = await loadMembershipsForUser(user)
+        if (businesses.length === 0) {
+          setSession(null)
+          throw new Error('Your workspace membership is not active yet.')
+        }
+
+        const preferred = localStorage.getItem(ACTIVE_BUSINESS_KEY)
+        const active = businesses.find((b) => b.businessId === preferred) ?? businesses[0]
+        localStorage.setItem(ACTIVE_BUSINESS_KEY, active.businessId)
+
+        setSession({
+          userId: user.id,
+          email: formatDisplayIdentifier(user.email ?? '', user.user_metadata),
+          fullName:
+            (user.user_metadata?.full_name as string) ||
+            formatDisplayIdentifier(user.email ?? '', user.user_metadata) ||
+            'Owner',
+          activeBusinessId: active.businessId,
+          activeRole: active.role,
+          isPlatformAdmin: user.app_metadata?.is_platform_admin === true,
+          businesses
+        })
+        return effectiveApproval
+      } catch (err) {
         setSession(null)
-        return effectiveApproval
+        if (throwOnError) {
+          throw err
+        }
+        return null
+      } finally {
+        setLoading(false)
       }
-
-      const preferred = localStorage.getItem(ACTIVE_BUSINESS_KEY)
-      const active = businesses.find((b) => b.businessId === preferred) ?? businesses[0]
-      localStorage.setItem(ACTIVE_BUSINESS_KEY, active.businessId)
-
-      setSession({
-        userId: user.id,
-        email: formatDisplayIdentifier(user.email ?? '', user.user_metadata),
-        fullName:
-          (user.user_metadata?.full_name as string) ||
-          formatDisplayIdentifier(user.email ?? '', user.user_metadata) ||
-          'Owner',
-        activeBusinessId: active.businessId,
-        activeRole: active.role,
-        isPlatformAdmin: user.app_metadata?.is_platform_admin === true,
-        businesses
-      })
-      return effectiveApproval
-    } catch {
-      setSession(null)
-      return null
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+    },
+    []
+  )
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -182,7 +188,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         : error.message
       throw new Error(msg)
     }
-    await syncUser(data.user)
+    const resolvedInfo = await syncUser(data.user, true)
+    return resolvedInfo
   }
 
   const register = async (payload: { username: string; password: string }) => {

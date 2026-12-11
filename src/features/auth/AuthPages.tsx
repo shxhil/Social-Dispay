@@ -51,7 +51,11 @@ export function LoginPage() {
     setError(null)
     setLoading(true)
     try {
-      await login(username, password)
+      const info = await login(username, password)
+      if (info && info.status !== 'approved') {
+        navigate('/pending-approval')
+        return
+      }
       navigate('/app/overview')
     } catch (err) {
       setError((err as Error).message || 'Unable to sign in.')
