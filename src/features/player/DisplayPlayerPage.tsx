@@ -138,6 +138,14 @@ export function DisplayPlayerPage() {
   const containerRef = useRef<HTMLDivElement>(null)
   const videoSlotRefs = useRef<[HTMLVideoElement | null, HTMLVideoElement | null]>([null, null])
   const lastPlayedKeyRef = useRef<string>('')
+  const lastAnimatedKeyRef = useRef<number>(0)
+  const outgoingSlideRef = useRef<{
+    item: PlaybackItemManifest
+    slot: 0 | 1
+    direction: 'up' | 'down'
+    key: number
+  } | null>(null)
+  outgoingSlideRef.current = outgoingSlide
   const slotElapsedMsRef = useRef(0)
   const playStartedAtRef = useRef<number | null>(null)
   const timerSlotKeyRef = useRef<string>('')
@@ -437,7 +445,9 @@ export function DisplayPlayerPage() {
       if (Number.isFinite(video.duration) && video.duration > 0) {
         setNaturalVideoDuration(video.duration)
       }
-      video.currentTime = 0
+      if (video.currentTime > 0.05) {
+        video.currentTime = 0
+      }
     }
 
     video.muted = muted
@@ -463,33 +473,42 @@ export function DisplayPlayerPage() {
     const preloadVideo = videoSlotRefs.current[preloadSlot]
     if (!preloadVideo) return
 
+    preloadVideo.getAnimations?.().forEach((anim) => anim.cancel())
+
     if (preloadVideo.getAttribute('data-active-src') !== nextItem.mediaUrl) {
       preloadVideo.pause()
       preloadVideo.muted = true
       preloadVideo.setAttribute('data-active-src', nextItem.mediaUrl)
       preloadVideo.src = nextItem.mediaUrl
       preloadVideo.load()
+    } else if (preloadVideo.currentTime > 0.05) {
+      preloadVideo.pause()
+      preloadVideo.currentTime = 0
     }
   }, [activated, activeSlot, nextItem, outgoingSlide])
 
-  // Synchronize Web Animations API scroll/fade/slide on persistent <video> slots
+  // Run Web Animations API transition strictly ONCE per transitionKey change
   useLayoutEffect(() => {
     if (!activated || transitionKey === 0) return
+    if (lastAnimatedKeyRef.current === transitionKey) return
+    lastAnimatedKeyRef.current = transitionKey
+
     const effect = manifest?.transitionEffect ?? 'Fade'
+    const currentOutgoing = outgoingSlideRef.current
 
     if (currentItem?.mediaType === 'Video') {
       animateTransitionElement(videoSlotRefs.current[activeSlot], effect, 'in', scrollDirection)
     }
 
-    if (outgoingSlide?.item.mediaType === 'Video') {
+    if (currentOutgoing?.item.mediaType === 'Video') {
       animateTransitionElement(
-        videoSlotRefs.current[outgoingSlide.slot],
+        videoSlotRefs.current[currentOutgoing.slot],
         effect,
         'out',
-        outgoingSlide.direction
+        currentOutgoing.direction
       )
     }
-  }, [activated, transitionKey, activeSlot, currentItem?.mediaType, manifest?.transitionEffect, scrollDirection, outgoingSlide])
+  }, [activated, transitionKey, activeSlot, currentItem?.mediaType, manifest?.transitionEffect, scrollDirection])
 
   const handleActivateDisplay = async () => {
     const shouldMute = manifest?.audioMode === 'Muted'
@@ -653,12 +672,13 @@ export function DisplayPlayerPage() {
             handleMediaError()
           }
         }}
+        style={{ willChange: 'transform, opacity' }}
         className={
           isIncomingVisible
-            ? 'pointer-events-none absolute inset-0 z-10 h-full w-full object-contain'
+            ? 'pointer-events-none absolute inset-0 z-20 h-full w-full object-contain'
             : isOutgoingVisible
               ? 'pointer-events-none absolute inset-0 z-10 h-full w-full object-contain'
-              : 'pointer-events-none invisible absolute inset-0 -z-10 h-full w-full object-contain'
+              : 'pointer-events-none invisible absolute inset-0 -z-10 h-full w-full object-contain opacity-0'
         }
       />
     )
