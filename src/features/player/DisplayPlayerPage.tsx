@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
   Maximize2,
@@ -28,6 +28,71 @@ function getInstagramEmbedUrl(permalink?: string | null): string | null {
   if (!permalink) return null
   const trimmed = permalink.replace(/\/+$/, '')
   return `${trimmed}/embed/`
+}
+
+const TRANSITION_DURATION_MS = 620
+const TRANSITION_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
+
+function animateTransitionElement(
+  el: HTMLElement | null,
+  effect: string | undefined,
+  role: 'in' | 'out',
+  direction: 'up' | 'down'
+): void {
+  if (!el || typeof el.animate !== 'function' || effect === 'Cut') return
+  el.getAnimations?.().forEach((anim) => anim.cancel())
+
+  if (effect === 'Scroll') {
+    const keyframes =
+      role === 'in'
+        ? [
+            { transform: direction === 'up' ? 'translate3d(0, 100%, 0)' : 'translate3d(0, -100%, 0)' },
+            { transform: 'translate3d(0, 0, 0)' }
+          ]
+        : [
+            { transform: 'translate3d(0, 0, 0)' },
+            { transform: direction === 'up' ? 'translate3d(0, -100%, 0)' : 'translate3d(0, 100%, 0)' }
+          ]
+    el.animate(keyframes, {
+      duration: TRANSITION_DURATION_MS,
+      easing: TRANSITION_EASING,
+      fill: role === 'out' ? 'forwards' : 'none'
+    })
+    return
+  }
+
+  if (effect === 'Slide') {
+    const keyframes =
+      role === 'in'
+        ? [
+            { opacity: 0, transform: 'translate3d(4%, 0, 0)' },
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+          ]
+        : [
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+            { opacity: 0, transform: 'translate3d(-4%, 0, 0)' }
+          ]
+    el.animate(keyframes, {
+      duration: TRANSITION_DURATION_MS,
+      easing: TRANSITION_EASING,
+      fill: role === 'out' ? 'forwards' : 'none'
+    })
+    return
+  }
+
+  // Fade (default)
+  const keyframes =
+    role === 'in'
+      ? [
+          { opacity: 0, transform: 'scale(1.015)' },
+          { opacity: 1, transform: 'scale(1)' }
+        ]
+      : [{ opacity: 1 }, { opacity: 0 }]
+  el.animate(keyframes, {
+    duration: TRANSITION_DURATION_MS,
+    easing: TRANSITION_EASING,
+    fill: role === 'out' ? 'forwards' : 'none'
+  })
 }
 
 export function DisplayPlayerPage() {
@@ -61,9 +126,17 @@ export function DisplayPlayerPage() {
   const [manifestError, setManifestError] = useState<string | null>(null)
   const [hudVisible, setHudVisible] = useState(false)
   const [naturalVideoDuration, setNaturalVideoDuration] = useState<number | null>(null)
+  const [activeSlot, setActiveSlot] = useState<0 | 1>(0)
+  const [scrollDirection, setScrollDirection] = useState<'up' | 'down'>('up')
+  const [outgoingSlide, setOutgoingSlide] = useState<{
+    item: PlaybackItemManifest
+    slot: 0 | 1
+    direction: 'up' | 'down'
+    key: number
+  } | null>(null)
 
   const containerRef = useRef<HTMLDivElement>(null)
-  const videoRef = useRef<HTMLVideoElement>(null)
+  const videoSlotRefs = useRef<[HTMLVideoElement | null, HTMLVideoElement | null]>([null, null])
   const lastPlayedKeyRef = useRef<string>('')
   const slotElapsedMsRef = useRef(0)
   const playStartedAtRef = useRef<number | null>(null)
@@ -72,6 +145,7 @@ export function DisplayPlayerPage() {
   const errorDeltaRef = useRef(0)
   const consecutiveErrorsRef = useRef(0)
   const hudTimerRef = useRef<number | null>(null)
+  const outgoingTimerRef = useRef<number | null>(null)
 
   const items = useMemo(() => manifest?.items ?? [], [manifest])
   const currentItem: PlaybackItemManifest | null =
@@ -153,6 +227,8 @@ export function DisplayPlayerPage() {
   }, [deviceToken, manifest, activated])
 
   // Supabase Realtime channel for instant playlist sync & remote commands
+  const stepPlaylistRef = useRef<(delta: 1 | -1, countAsPlay?: boolean) => void>(() => {})
+
   useEffect(() => {
     if (!deviceToken || !normalizedCode) return
 
@@ -166,14 +242,8 @@ export function DisplayPlayerPage() {
         const cmd = data.command?.toLowerCase()
         if (cmd === 'play') setPaused(false)
         if (cmd === 'pause') setPaused(true)
-        if (cmd === 'next') {
-          setActiveIndex((i) => (items.length > 0 ? (i + 1) % items.length : 0))
-          setTransitionKey((k) => k + 1)
-        }
-        if (cmd === 'previous') {
-          setActiveIndex((i) => (items.length > 0 ? (i - 1 + items.length) % items.length : 0))
-          setTransitionKey((k) => k + 1)
-        }
+        if (cmd === 'next') stepPlaylistRef.current(1, false)
+        if (cmd === 'previous') stepPlaylistRef.current(-1, false)
         if (cmd === 'mute') setMuted(true)
         if (cmd === 'unmute') setMuted(false)
         if (cmd === 'set_volume' && typeof data.payload?.volumePercent === 'number') {
@@ -190,7 +260,7 @@ export function DisplayPlayerPage() {
     return () => {
       void supabase.removeChannel(channel)
     }
-  }, [deviceToken, normalizedCode, fetchManifest, items.length])
+  }, [deviceToken, normalizedCode, fetchManifest])
 
   // Heartbeat & telemetry every 45s + manifest poll fallback every 60s
   useEffect(() => {
@@ -224,28 +294,72 @@ export function DisplayPlayerPage() {
     }
   }, [deviceToken, normalizedCode, manifest?.activePlaylistId, fetchManifest])
 
-  const advanceNext = useCallback(() => {
-    if (items.length === 0) return
-    playedDeltaRef.current += 1
-    consecutiveErrorsRef.current = 0
-    if (items.length === 1 && manifest?.loopEnabled) {
-      if (videoRef.current) {
-        videoRef.current.currentTime = 0
-        void videoRef.current.play().catch(() => {})
+  const stepPlaylist = useCallback(
+    (delta: 1 | -1, countAsPlay = true) => {
+      if (items.length === 0) return
+      if (countAsPlay) {
+        playedDeltaRef.current += 1
+        consecutiveErrorsRef.current = 0
       }
-      setTransitionKey((k) => k + 1)
-      return
-    }
-    setActiveIndex((prev) => {
-      const next = prev + 1
-      if (next >= items.length && !manifest?.loopEnabled) {
+
+      const direction: 'up' | 'down' = delta > 0 ? 'up' : 'down'
+      setScrollDirection(direction)
+
+      if (items.length === 1) {
+        if (delta > 0 && !manifest?.loopEnabled) {
+          setPaused(true)
+          return
+        }
+        const activeVideo = videoSlotRefs.current[activeSlot]
+        if (activeVideo) {
+          activeVideo.currentTime = 0
+          void activeVideo.play().catch(() => {})
+        }
+        setTransitionKey((k) => k + 1)
+        return
+      }
+
+      const rawNext = activeIndex + delta
+      if (delta > 0 && rawNext >= items.length && !manifest?.loopEnabled) {
         setPaused(true)
-        return prev
+        return
       }
-      return next % items.length
-    })
-    setTransitionKey((k) => k + 1)
-  }, [items.length, manifest?.loopEnabled])
+
+      const targetIndex = ((rawNext % items.length) + items.length) % items.length
+      const nextSlot: 0 | 1 = activeSlot === 0 ? 1 : 0
+
+      if (currentItem && manifest?.transitionEffect !== 'Cut') {
+        videoSlotRefs.current[activeSlot]?.pause()
+        if (outgoingTimerRef.current) window.clearTimeout(outgoingTimerRef.current)
+        setOutgoingSlide({
+          item: currentItem,
+          slot: activeSlot,
+          direction,
+          key: transitionKey
+        })
+        outgoingTimerRef.current = window.setTimeout(() => {
+          setOutgoingSlide(null)
+        }, TRANSITION_DURATION_MS + 40)
+      }
+
+      setActiveSlot(nextSlot)
+      setActiveIndex(targetIndex)
+      setTransitionKey((k) => k + 1)
+    },
+    [items.length, manifest?.loopEnabled, manifest?.transitionEffect, activeIndex, activeSlot, currentItem, transitionKey]
+  )
+
+  const advanceNext = useCallback(() => {
+    stepPlaylist(1, true)
+  }, [stepPlaylist])
+
+  stepPlaylistRef.current = stepPlaylist
+
+  useEffect(() => {
+    return () => {
+      if (outgoingTimerRef.current) window.clearTimeout(outgoingTimerRef.current)
+    }
+  }, [])
 
   // Duration & customization timer (natural video length by default, or exact cut-off / loop duration)
   useEffect(() => {
@@ -296,9 +410,9 @@ export function DisplayPlayerPage() {
     }
   }, [activated, paused, currentItem, transitionKey, naturalVideoDuration, advanceNext])
 
-  // Persistent <video> element reuse (preserves iOS/iPadOS gesture unlock across Reels)
+  // Persistent dual <video> slot controller (preserves gesture unlock & enables seamless scroll push)
   useEffect(() => {
-    const video = videoRef.current
+    const video = videoSlotRefs.current[activeSlot]
     if (!video) return
 
     const isVideoItem = activated && currentItem?.mediaType === 'Video' && Boolean(currentItem.mediaUrl)
@@ -338,7 +452,44 @@ export function DisplayPlayerPage() {
     } else {
       video.pause()
     }
-  }, [activated, paused, muted, volume, currentItem, transitionKey])
+  }, [activated, paused, muted, volume, currentItem, transitionKey, activeSlot])
+
+  // Preload upcoming video on inactive slot once transition settles
+  useEffect(() => {
+    if (!activated || outgoingSlide) return
+    if (nextItem?.mediaType !== 'Video' || !nextItem.mediaUrl) return
+
+    const preloadSlot: 0 | 1 = activeSlot === 0 ? 1 : 0
+    const preloadVideo = videoSlotRefs.current[preloadSlot]
+    if (!preloadVideo) return
+
+    if (preloadVideo.getAttribute('data-active-src') !== nextItem.mediaUrl) {
+      preloadVideo.pause()
+      preloadVideo.muted = true
+      preloadVideo.setAttribute('data-active-src', nextItem.mediaUrl)
+      preloadVideo.src = nextItem.mediaUrl
+      preloadVideo.load()
+    }
+  }, [activated, activeSlot, nextItem, outgoingSlide])
+
+  // Synchronize Web Animations API scroll/fade/slide on persistent <video> slots
+  useLayoutEffect(() => {
+    if (!activated || transitionKey === 0) return
+    const effect = manifest?.transitionEffect ?? 'Fade'
+
+    if (currentItem?.mediaType === 'Video') {
+      animateTransitionElement(videoSlotRefs.current[activeSlot], effect, 'in', scrollDirection)
+    }
+
+    if (outgoingSlide?.item.mediaType === 'Video') {
+      animateTransitionElement(
+        videoSlotRefs.current[outgoingSlide.slot],
+        effect,
+        'out',
+        outgoingSlide.direction
+      )
+    }
+  }, [activated, transitionKey, activeSlot, currentItem?.mediaType, manifest?.transitionEffect, scrollDirection, outgoingSlide])
 
   const handleActivateDisplay = async () => {
     const shouldMute = manifest?.audioMode === 'Muted'
@@ -347,26 +498,39 @@ export function DisplayPlayerPage() {
       setVolume(manifest.volumePercent)
     }
 
-    const video = videoRef.current
-    if (video) {
-      try {
-        video.muted = shouldMute
-        video.volume = Math.max(0, Math.min(1, (manifest?.volumePercent ?? 80) / 100))
-        if (currentItem?.mediaType === 'Video' && currentItem.mediaUrl) {
-          video.setAttribute('data-active-src', currentItem.mediaUrl)
-          video.src = currentItem.mediaUrl
-        } else {
-          video.src = SILENT_PROBE_WAV
-        }
-        await video.play()
-        if (currentItem?.mediaType !== 'Video') {
-          video.pause()
-          video.removeAttribute('src')
-          video.removeAttribute('data-active-src')
-        }
-      } catch {
-        // Proceed even if silent unlock failed
+    const activeVideo = videoSlotRefs.current[activeSlot]
+    const standByVideo = videoSlotRefs.current[activeSlot === 0 ? 1 : 0]
+    const playPromises: Promise<void>[] = []
+
+    if (activeVideo) {
+      activeVideo.muted = shouldMute
+      activeVideo.volume = Math.max(0, Math.min(1, (manifest?.volumePercent ?? 80) / 100))
+      if (currentItem?.mediaType === 'Video' && currentItem.mediaUrl) {
+        activeVideo.setAttribute('data-active-src', currentItem.mediaUrl)
+        activeVideo.src = currentItem.mediaUrl
+      } else {
+        activeVideo.src = SILENT_PROBE_WAV
       }
+      playPromises.push(activeVideo.play().catch(() => {}))
+    }
+
+    if (standByVideo) {
+      standByVideo.muted = true
+      standByVideo.src = SILENT_PROBE_WAV
+      playPromises.push(standByVideo.play().catch(() => {}))
+    }
+
+    await Promise.allSettled(playPromises)
+
+    if (activeVideo && currentItem?.mediaType !== 'Video') {
+      activeVideo.pause()
+      activeVideo.removeAttribute('src')
+      activeVideo.removeAttribute('data-active-src')
+    }
+    if (standByVideo) {
+      standByVideo.pause()
+      standByVideo.removeAttribute('src')
+      standByVideo.removeAttribute('data-active-src')
     }
 
     setActivated(true)
@@ -434,12 +598,13 @@ export function DisplayPlayerPage() {
     hudTimerRef.current = window.setTimeout(() => setHudVisible(false), 3500)
   }
 
-  const handleVideoEnded = () => {
-    if (!activated || !currentItem || currentItem.mediaType !== 'Video') return
+  const handleVideoEnded = (slotIndex: 0 | 1) => {
+    if (slotIndex !== activeSlot || !activated || !currentItem || currentItem.mediaType !== 'Video') return
 
+    const activeVideo = videoSlotRefs.current[activeSlot]
     const liveDuration =
-      videoRef.current && Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0
-        ? videoRef.current.duration
+      activeVideo && Number.isFinite(activeVideo.duration) && activeVideo.duration > 0
+        ? activeVideo.duration
         : naturalVideoDuration
 
     const { mode, targetSeconds } = resolveVideoPlaybackBehavior(
@@ -451,46 +616,53 @@ export function DisplayPlayerPage() {
       slotElapsedMsRef.current +
       (playStartedAtRef.current !== null ? Date.now() - playStartedAtRef.current : 0)
 
-    if (mode === 'loop_until_duration' && elapsedMs < targetSeconds * 1000 - 400 && videoRef.current) {
-      videoRef.current.currentTime = 0
-      void videoRef.current.play().catch(() => {})
+    if (mode === 'loop_until_duration' && elapsedMs < targetSeconds * 1000 - 400 && activeVideo) {
+      activeVideo.currentTime = 0
+      void activeVideo.play().catch(() => {})
       return
     }
 
     advanceNext()
   }
 
-  const persistentVideoElement = (
-    <video
-      ref={videoRef}
-      playsInline
-      preload="auto"
-      muted={muted}
-      onLoadedMetadata={(e) => {
-        const dur = e.currentTarget.duration
-        if (Number.isFinite(dur) && dur > 0) {
-          setNaturalVideoDuration(dur)
+  const renderedVideoSlots = ([0, 1] as const).map((slotIndex) => {
+    const isIncomingVisible =
+      activated && slotIndex === activeSlot && currentItem?.mediaType === 'Video' && Boolean(currentItem.mediaUrl)
+    const isOutgoingVisible =
+      activated && outgoingSlide?.slot === slotIndex && outgoingSlide.item.mediaType === 'Video'
+
+    return (
+      <video
+        key={slotIndex}
+        ref={(el) => {
+          videoSlotRefs.current[slotIndex] = el
+        }}
+        playsInline
+        preload="auto"
+        muted={slotIndex === activeSlot ? muted : true}
+        onLoadedMetadata={(e) => {
+          if (slotIndex !== activeSlot) return
+          const dur = e.currentTarget.duration
+          if (Number.isFinite(dur) && dur > 0) {
+            setNaturalVideoDuration(dur)
+          }
+        }}
+        onEnded={() => handleVideoEnded(slotIndex)}
+        onError={() => {
+          if (activated && slotIndex === activeSlot && currentItem?.mediaType === 'Video') {
+            handleMediaError()
+          }
+        }}
+        className={
+          isIncomingVisible
+            ? 'pointer-events-none absolute inset-0 z-10 h-full w-full object-contain'
+            : isOutgoingVisible
+              ? 'pointer-events-none absolute inset-0 z-10 h-full w-full object-contain'
+              : 'pointer-events-none invisible absolute inset-0 -z-10 h-full w-full object-contain'
         }
-      }}
-      onEnded={handleVideoEnded}
-      onError={() => {
-        if (activated && currentItem?.mediaType === 'Video') {
-          handleMediaError()
-        }
-      }}
-      className={
-        activated && currentItem?.mediaType === 'Video' && currentItem.mediaUrl
-          ? `relative z-10 h-full w-full object-contain ${
-              manifest?.transitionEffect === 'Slide'
-                ? 'animate-sd-slide'
-                : manifest?.transitionEffect === 'Fade'
-                  ? 'animate-sd-fade'
-                  : ''
-            }`
-          : 'hidden'
-      }
-    />
-  )
+      />
+    )
+  })
 
   if (!deviceToken) {
     return (
@@ -553,7 +725,7 @@ export function DisplayPlayerPage() {
         ref={containerRef}
         className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-slate-950 p-6 text-center"
       >
-        {persistentVideoElement}
+        {renderedVideoSlots}
         <div
           className="pointer-events-none absolute inset-0 opacity-35 blur-3xl"
           style={{
@@ -595,11 +767,22 @@ export function DisplayPlayerPage() {
   }
 
   const transitionClass =
-    manifest?.transitionEffect === 'Slide'
-      ? 'animate-sd-slide'
-      : manifest?.transitionEffect === 'Fade'
-        ? 'animate-sd-fade'
-        : ''
+    manifest?.transitionEffect === 'Scroll'
+      ? scrollDirection === 'up'
+        ? 'animate-sd-scroll-up-in'
+        : 'animate-sd-scroll-down-in'
+      : manifest?.transitionEffect === 'Slide'
+        ? 'animate-sd-slide'
+        : manifest?.transitionEffect === 'Fade'
+          ? 'animate-sd-fade'
+          : ''
+
+  const outgoingImageClass =
+    manifest?.transitionEffect === 'Scroll'
+      ? outgoingSlide?.direction === 'up'
+        ? 'animate-sd-scroll-up-out'
+        : 'animate-sd-scroll-down-out'
+      : 'opacity-0 transition-opacity duration-500'
 
   return (
     <div
@@ -617,17 +800,31 @@ export function DisplayPlayerPage() {
         }}
       />
 
-      {persistentVideoElement}
+      {renderedVideoSlots}
+
+      {outgoingSlide?.item.mediaType === 'Image' && outgoingSlide.item.mediaUrl && (
+        <div
+          key={`out-${outgoingSlide.item.playlistItemId}-${outgoingSlide.key}`}
+          className={`pointer-events-none absolute inset-0 z-10 h-full w-full ${outgoingImageClass}`}
+        >
+          <img
+            src={outgoingSlide.item.mediaUrl}
+            alt=""
+            className="h-full w-full object-contain"
+          />
+        </div>
+      )}
 
       {activated && muted && manifest?.audioMode !== 'Muted' && (
         <button
           onClick={(e) => {
             e.stopPropagation()
             setMuted(false)
-            if (videoRef.current) {
-              videoRef.current.muted = false
-              videoRef.current.volume = Math.max(0, Math.min(1, volume / 100))
-              void videoRef.current.play().catch(() => {})
+            const activeVideo = videoSlotRefs.current[activeSlot]
+            if (activeVideo) {
+              activeVideo.muted = false
+              activeVideo.volume = Math.max(0, Math.min(1, volume / 100))
+              void activeVideo.play().catch(() => {})
             }
           }}
           className="absolute left-6 top-5 z-30 flex items-center gap-2 rounded-full border border-gold-300/60 bg-gold-metallic px-4 py-2 text-xs font-bold text-[#150724] shadow-lg backdrop-blur-md transition"
@@ -711,9 +908,6 @@ export function DisplayPlayerPage() {
 
       {nextItem?.mediaUrl && nextItem.mediaType === 'Image' && (
         <link rel="preload" as="image" href={nextItem.mediaUrl} />
-      )}
-      {nextItem?.mediaUrl && nextItem.mediaType === 'Video' && (
-        <video src={nextItem.mediaUrl} preload="auto" muted className="hidden" aria-hidden="true" />
       )}
 
       <div

@@ -430,7 +430,8 @@ export async function createPlaylist(
     .insert({
       business_id: businessId,
       name: name.trim(),
-      description: description?.trim() || null
+      description: description?.trim() || null,
+      transition_effect: 'Scroll'
     })
     .select('id')
     .single()

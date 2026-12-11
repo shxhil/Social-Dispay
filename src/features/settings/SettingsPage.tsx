@@ -148,6 +148,7 @@ export function SettingsPage() {
                 onChange={(e) => setForm({ ...form, defaultTransition: e.target.value as TransitionEffect })}
                 className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
               >
+                <option value="Scroll">Screen Scroll (Reels)</option>
                 <option value="Fade">Fade</option>
                 <option value="Slide">Slide</option>
                 <option value="Cut">Cut</option>

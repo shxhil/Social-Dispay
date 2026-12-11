@@ -80,10 +80,62 @@
   }
 }
 
+@keyframes sdScrollUpIn {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sdScrollUpOut {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, -100%, 0);
+  }
+}
+
+@keyframes sdScrollDownIn {
+  from {
+    transform: translate3d(0, -100%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sdScrollDownOut {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
 .animate-sd-fade {
   animation: sdFadeIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-sd-slide {
   animation: sdSlideIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-sd-scroll-up-in {
+  animation: sdScrollUpIn 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-sd-scroll-up-out {
+  animation: sdScrollUpOut 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-sd-scroll-down-in {
+  animation: sdScrollDownIn 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-sd-scroll-down-out {
+  animation: sdScrollDownOut 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }

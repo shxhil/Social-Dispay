@@ -328,6 +328,7 @@ export function PlaylistsPage() {
                       }
                       className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white"
                     >
+                      <option value="Scroll">Screen Scroll (Reels)</option>
                       <option value="Fade">Fade Transition</option>
                       <option value="Slide">Slide Transition</option>
                       <option value="Cut">Instant Cut</option>
