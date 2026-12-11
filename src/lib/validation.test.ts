@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatDisplayIdentifier,
   generateDeviceCode,
   inspectInstagramUrl,
   isDailyScheduleActive,
-  validateUploadMetadata
+  resolveAuthEmail,
+  validateUploadMetadata,
+  validateUsername
 } from './validation'
 
 describe('validation & domain helpers', () => {
@@ -46,5 +49,14 @@ describe('validation & domain helpers', () => {
     expect(isDailyScheduleActive('22:00', '04:00', 127, lateNight)).toBe(true)
     expect(isDailyScheduleActive('22:00', '04:00', 127, earlyMorning)).toBe(true)
     expect(isDailyScheduleActive('22:00', '04:00', 127, midday)).toBe(false)
+  })
+
+  it('normalizes usernames and resolves internal auth email safely', () => {
+    expect(validateUsername('  Purple_Bee.01 ')).toBe('purple_bee.01')
+    expect(resolveAuthEmail('PurpleBee')).toBe('u.purplebee@users.socialdisplay.app')
+    expect(resolveAuthEmail('owner@mycafe.com')).toBe('owner@mycafe.com')
+    expect(formatDisplayIdentifier('u.purplebee@users.socialdisplay.app')).toBe('@purplebee')
+    expect(() => validateUsername('ab')).toThrow()
+    expect(() => validateUsername('bad name!')).toThrow()
   })
 })

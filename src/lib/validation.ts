@@ -178,3 +178,41 @@ export function isDailyScheduleActive(
   // Cross-midnight schedule (e.g. 22:00 to 04:00)
   return nowMins >= startMins || nowMins <= endMins
 }
+
+const USERNAME_REGEX = /^[a-z0-9][a-z0-9._-]{2,31}$/
+const INTERNAL_AUTH_DOMAIN = 'users.socialdisplay.app'
+
+export function normalizeUsername(raw: string): string {
+  return raw.trim().toLowerCase()
+}
+
+export function validateUsername(raw: string): string {
+  const normalized = normalizeUsername(raw)
+  if (!USERNAME_REGEX.test(normalized)) {
+    throw new Error(
+      'Username must be 3–32 characters using letters, numbers, dots, underscores, or hyphens.'
+    )
+  }
+  return normalized
+}
+
+export function resolveAuthEmail(identifier: string): string {
+  const trimmed = identifier.trim().toLowerCase()
+  if (trimmed.includes('@')) {
+    return trimmed
+  }
+  const normalized = validateUsername(trimmed)
+  return `u.${normalized}@${INTERNAL_AUTH_DOMAIN}`
+}
+
+export function formatDisplayIdentifier(
+  email: string,
+  metadata?: Record<string, unknown>
+): string {
+  const metaUsername = typeof metadata?.username === 'string' ? metadata.username : null
+  if (metaUsername) return `@${metaUsername}`
+  if (email.endsWith(`@${INTERNAL_AUTH_DOMAIN}`) && email.startsWith('u.')) {
+    return `@${email.slice(2, email.indexOf('@'))}`
+  }
+  return email
+}

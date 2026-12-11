@@ -1,25 +1,24 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
-import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import {
+  isSupabaseConfigured,
+  SUPABASE_ANON_KEY,
+  SUPABASE_URL,
+  supabase
+} from '../lib/supabase'
+import {
+  formatDisplayIdentifier,
+  resolveAuthEmail,
+  validateUsername
+} from '../lib/validation'
 import type { AuthSessionState, TenantRole, UserBusinessSummary } from '../types/api'
-
-interface RegisterResult {
-  needsEmailConfirmation: boolean
-}
 
 interface AuthContextValue {
   session: AuthSessionState | null
   loading: boolean
   isAuthenticated: boolean
-  login: (email: string, password: string) => Promise<void>
-  register: (payload: {
-    fullName: string
-    email: string
-    password: string
-    businessName: string
-    industry?: string
-    timeZoneId?: string
-  }) => Promise<RegisterResult>
+  login: (username: string, password: string) => Promise<void>
+  register: (payload: { username: string; password: string }) => Promise<void>
   switchBusiness: (businessId: string) => void
   logout: () => Promise<void>
   refreshBusinesses: () => Promise<void>
@@ -100,8 +99,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       setSession({
         userId: user.id,
-        email: user.email ?? '',
-        fullName: (user.user_metadata?.full_name as string) || user.email || 'Owner',
+        email: formatDisplayIdentifier(user.email ?? '', user.user_metadata),
+        fullName: (user.user_metadata?.full_name as string) || formatDisplayIdentifier(user.email ?? '', user.user_metadata) || 'Owner',
         activeBusinessId: active.businessId,
         activeRole: active.role,
         businesses
@@ -132,58 +131,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [syncUser])
 
-  const login = async (email: string, password: string) => {
+  const login = async (username: string, password: string) => {
     if (!isSupabaseConfigured) {
       throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY configuration.')
     }
+    const resolvedEmail = resolveAuthEmail(username)
     const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
+      email: resolvedEmail,
       password
     })
-    if (error) throw new Error(error.message)
+    if (error) {
+      const msg = error.message.toLowerCase().includes('invalid login credentials')
+        ? 'Incorrect username or password.'
+        : error.message
+      throw new Error(msg)
+    }
     await syncUser(data.user)
   }
 
-  const register = async (payload: {
-    fullName: string
-    email: string
-    password: string
-    businessName: string
-    industry?: string
-    timeZoneId?: string
-  }): Promise<RegisterResult> => {
+  const register = async (payload: { username: string; password: string }) => {
     if (!isSupabaseConfigured) {
       throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY configuration.')
     }
 
-    const { data, error } = await supabase.auth.signUp({
-      email: payload.email.trim(),
-      password: payload.password,
-      options: {
-        emailRedirectTo: `${window.location.origin}/login`,
-        data: {
-          full_name: payload.fullName.trim(),
-          pending_business_name: payload.businessName.trim(),
-          pending_industry: payload.industry ?? null,
-          pending_timezone: payload.timeZoneId ?? 'UTC'
-        }
-      }
-    })
-    if (error) throw new Error(error.message)
-
-    if (!data.session) {
-      return { needsEmailConfirmation: true }
+    validateUsername(payload.username)
+    if (payload.password.length < 6) {
+      throw new Error('Password must be at least 6 characters.')
     }
 
-    const { error: rpcErr } = await supabase.rpc('register_workspace', {
-      p_business_name: payload.businessName.trim(),
-      p_industry: payload.industry ?? null,
-      p_timezone: payload.timeZoneId ?? 'UTC'
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/username-signup`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: SUPABASE_ANON_KEY
+      },
+      body: JSON.stringify({
+        username: payload.username.trim(),
+        password: payload.password
+      })
     })
-    if (rpcErr) throw new Error(rpcErr.message)
 
-    await syncUser(data.user)
-    return { needsEmailConfirmation: false }
+    const body = (await res.json().catch(() => ({}))) as { error?: string }
+    if (!res.ok) {
+      throw new Error(body.error || 'Could not create account.')
+    }
+
+    await login(payload.username, payload.password)
   }
 
   const switchBusiness = (businessId: string) => {

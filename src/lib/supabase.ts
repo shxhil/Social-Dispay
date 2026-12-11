@@ -4,6 +4,8 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey)
+export const SUPABASE_URL = supabaseUrl || ''
+export const SUPABASE_ANON_KEY = supabaseKey || ''
 
 export const supabase = createClient(
   supabaseUrl || 'https://placeholder.supabase.co',
